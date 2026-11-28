@@ -33,6 +33,8 @@ bld/
 [Bb]in/
 [Oo]bj/
 [Ll]og/
+# ...but not the "Log workout" feature slice
+!src/SwimLog.Web/Features/**/[Ll]og/
 [Ll]ogs/
 
 # Visual Studio 2015/2017 cache/options directory

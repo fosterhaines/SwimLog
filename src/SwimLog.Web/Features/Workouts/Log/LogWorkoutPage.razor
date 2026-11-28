@@ -1,0 +1,46 @@
+@page "/workouts/new"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Navigation
+
+<PageTitle>Log workout · SwimLog</PageTitle>
+
+<h1>Log workout</h1>
+
+@if (_workout is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <WorkoutForm Workout="_workout" Errors="_errors" Busy="_busy" SubmitText="Save workout" OnSubmit="SaveAsync" />
+}
+
+@code {
+    private Workout? _workout;
+    private IReadOnlyList<string> _errors = [];
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _workout = await LogWorkout.NewDraftAsync(db, DateOnly.FromDateTime(DateTime.Now));
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var result = await LogWorkout.Handle(db, _workout!);
+            if (result.Succeeded)
+                Navigation.NavigateTo($"/workouts/{result.Id}");
+            else
+                _errors = result.Errors;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
