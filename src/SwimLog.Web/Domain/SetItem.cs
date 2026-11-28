@@ -52,12 +52,15 @@ public sealed class GroupItem : SetItem
     public override int TotalDistance => Repeat * Children.Sum(c => c.TotalDistance);
 }
 
-/// <summary>A continuous portion of one rep. Stroke/activity default to the parent swim's when null.</summary>
+/// <summary>
+/// A continuous portion of one rep. Stroke/activity default to the parent swim's when null.
+/// Properties are settable so the editor can bind to them directly.
+/// </summary>
 public sealed record Segment
 {
-    public int Distance { get; init; }
-    public Effort Effort { get; init; }
-    public Stroke? Stroke { get; init; }
-    public Activity? Activity { get; init; }
-    public string? Notes { get; init; }
+    public int Distance { get; set; }
+    public Effort Effort { get; set; }
+    public Stroke? Stroke { get; set; }
+    public Activity? Activity { get; set; }
+    public string? Notes { get; set; }
 }

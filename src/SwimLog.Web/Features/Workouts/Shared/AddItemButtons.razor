@@ -1,0 +1,32 @@
+@* "+ Swim" / "+ Group" for a section or a group. *@
+
+<div class="add-items">
+    <button type="button" class="btn small" @onclick="AddSwim">+ Swim</button>
+    <button type="button" class="btn small" @onclick="AddGroup" title="A block of sets repeated N rounds">+ Group</button>
+</div>
+
+@code {
+    [CascadingParameter] public required SetEditorContext Context { get; set; }
+    [Parameter, EditorRequired] public required List<SetItem> Target { get; set; }
+
+    private void AddSwim()
+    {
+        // Start from the previous swim's basics: consecutive sets are usually similar.
+        var previous = Target.OfType<SwimItem>().LastOrDefault();
+        Target.Add(new SwimItem
+        {
+            Repeat = previous?.Repeat ?? 1,
+            Distance = previous?.Distance ?? 100,
+            Activity = previous?.Activity ?? Activity.Swim,
+            Stroke = previous?.Stroke ?? Stroke.Free,
+            SendOff = previous?.SendOff,
+        });
+        Context.Changed();
+    }
+
+    private void AddGroup()
+    {
+        Target.Add(new GroupItem { Repeat = 2, Children = [new SwimItem { Distance = 100 }] });
+        Context.Changed();
+    }
+}

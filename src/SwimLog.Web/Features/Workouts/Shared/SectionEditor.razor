@@ -1,0 +1,68 @@
+@* One workout section: its type/name header and its list of set items. *@
+
+<section class="card section-card">
+    <header class="section-head">
+        @if (IsRequired)
+        {
+            <h2>@Labels.Section(Section.Type)</h2>
+        }
+        else
+        {
+            <select class="section-type" aria-label="Section type" @bind="Section.Type" @bind:after="Context.Changed">
+                <EnumOptions TEnum="SectionType" Values="OptionalTypes" />
+            </select>
+        }
+        <input type="text" class="section-name" aria-label="Section name"
+               placeholder="@(Section.Type == SectionType.Other ? "Section name (required)" : "Name (optional)")"
+               @bind="Section.Name" />
+        <span class="section-total">@Section.TotalDistance.ToString("N0") @Context.Unit</span>
+        <span class="item-actions">
+            <button type="button" class="icon" title="Move section up" disabled="@(Index <= 0)" @onclick="() => Move(-1)">↑</button>
+            <button type="button" class="icon" title="Move section down" disabled="@(Index >= Sections.Count - 1)" @onclick="() => Move(1)">↓</button>
+            @if (!IsRequired)
+            {
+                <button type="button" class="icon danger" title="Remove section" @onclick="Remove">✕</button>
+            }
+        </span>
+    </header>
+
+    <div class="section-items">
+        @foreach (var item in Section.Items)
+        {
+            <SetItemEditor @key="item" Item="item" Siblings="Section.Items" />
+        }
+        @if (Section.Items.Count == 0)
+        {
+            <p class="empty">No sets yet.</p>
+        }
+        <AddItemButtons Target="Section.Items" />
+    </div>
+</section>
+
+@code {
+    /// <summary>Section types that can be added, removed and changed freely.</summary>
+    public static readonly SectionType[] OptionalTypes =
+        Enum.GetValues<SectionType>().Where(t => t is not (SectionType.PreSet or SectionType.MainSet)).ToArray();
+
+    [CascadingParameter] public required SetEditorContext Context { get; set; }
+    [Parameter, EditorRequired] public required WorkoutSection Section { get; set; }
+    [Parameter, EditorRequired] public required List<WorkoutSection> Sections { get; set; }
+
+    private bool IsRequired => Section.Type is SectionType.PreSet or SectionType.MainSet;
+    private int Index => Sections.IndexOf(Section);
+
+    private void Move(int offset)
+    {
+        var from = Index;
+        var to = from + offset;
+        if (from < 0 || to < 0 || to >= Sections.Count) return;
+        (Sections[from], Sections[to]) = (Sections[to], Sections[from]);
+        Context.Changed();
+    }
+
+    private void Remove()
+    {
+        Sections.Remove(Section);
+        Context.Changed();
+    }
+}

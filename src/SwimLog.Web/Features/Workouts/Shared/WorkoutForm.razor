@@ -1,0 +1,96 @@
+@* Full workout editor. Mutates Workout in place; the page decides what Save does. *@
+
+<CascadingValue Value="_context" IsFixed="true">
+    <div class="workout-form">
+        <div class="card header-fields">
+            <label>Date
+                <input type="date" @bind="Workout.Date" />
+            </label>
+            <label>Pool
+                <select @bind="Workout.Course" @bind:after="StateHasChanged"><EnumOptions TEnum="PoolCourse" /></select>
+            </label>
+            <label class="grow">Title
+                <input type="text" placeholder="e.g. Broken 300s" @bind="Workout.Title" />
+            </label>
+            <label class="grow">Location
+                <input type="text" placeholder="Pool" @bind="Workout.Location" />
+            </label>
+            <label>Time in water
+                <TimeInput @bind-Value="Workout.Duration" BareNumberIsMinutes="true" Placeholder="1:15:00" Title="h:mm:ss, or minutes" />
+            </label>
+            <label>RPE
+                <select @bind="RpeValue" title="Rate of perceived exertion, 1–10">
+                    <option value="">—</option>
+                    @for (var i = 1; i <= 10; i++)
+                    {
+                        <option value="@i">@i</option>
+                    }
+                </select>
+            </label>
+            <label class="full">Notes
+                <textarea rows="2" placeholder="How it felt, anything worth remembering" @bind="Workout.Notes"></textarea>
+            </label>
+        </div>
+
+        @foreach (var section in Workout.Sections)
+        {
+            <SectionEditor @key="section" Section="section" Sections="Workout.Sections" />
+        }
+
+        <div class="add-section">
+            <select aria-label="New section type" @bind="_newSectionType">
+                <EnumOptions TEnum="SectionType" Values="SectionEditor.OptionalTypes" />
+            </select>
+            <button type="button" class="btn" @onclick="AddSection">+ Add section</button>
+        </div>
+
+        @if (Errors.Count > 0)
+        {
+            <div class="errors" role="alert">
+                <strong>Fix these before saving:</strong>
+                <ul>
+                    @foreach (var error in Errors)
+                    {
+                        <li>@error</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <div class="form-footer">
+            <span class="grand-total">Total <strong>@Workout.CalculateTotalDistance().ToString("N0")</strong> @_context.Unit</span>
+            <button type="button" class="btn primary" disabled="@Busy" @onclick="OnSubmit">@SubmitText</button>
+        </div>
+    </div>
+</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public required Workout Workout { get; set; }
+    [Parameter] public IReadOnlyList<string> Errors { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string SubmitText { get; set; } = "Save";
+    [Parameter] public EventCallback OnSubmit { get; set; }
+
+    private SetEditorContext _context = default!;
+    private SectionType _newSectionType = SectionType.WarmUp;
+
+    protected override void OnParametersSet()
+    {
+        if (_context?.Workout != Workout)
+            _context = new SetEditorContext(Workout, StateHasChanged);
+    }
+
+    private int? RpeValue
+    {
+        get => Workout.Rpe;
+        set => Workout.Rpe = (byte?)value;
+    }
+
+    private void AddSection()
+    {
+        // Insert in the usual place in a workout (warm-up first, cool-down last).
+        var section = new WorkoutSection { Type = _newSectionType };
+        var index = Workout.Sections.FindIndex(s => s.Type > section.Type);
+        Workout.Sections.Insert(index < 0 ? Workout.Sections.Count : index, section);
+    }
+}

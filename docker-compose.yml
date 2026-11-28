@@ -26,6 +26,7 @@ services:
       context: .
       dockerfile: src/SwimLog.Web/Dockerfile
     environment:
+      TZ: America/Denver           # so "today" matches your Mac, not UTC
       ConnectionStrings__Default: "Server=db;Database=SwimLog;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
     ports:
       - "8085:8080"                # http://localhost:8085 (5000 = AirPlay, 8080 = another local app)

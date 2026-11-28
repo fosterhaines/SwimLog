@@ -1,0 +1,50 @@
+@* Read-only, recursive rendering of one set item. *@
+
+@switch (Item)
+{
+    case SwimItem swim:
+        <li class="view-swim">
+            <div class="view-line">
+                <span class="desc">@SetNotation.Describe(swim, includeSegments: false)</span>
+                <span class="dist">@swim.TotalDistance.ToString("N0")</span>
+            </div>
+            @if (swim.Segments.Count > 0)
+            {
+                <div class="segment-bar" role="img" aria-label="@string.Join(", ", swim.Segments.Select(SetNotation.Describe))">
+                    @foreach (var segment in swim.Segments)
+                    {
+                        <span class="seg effort-@segment.Effort.ToString().ToLowerInvariant()"
+                              style="flex-grow: @segment.Distance">@SetNotation.Describe(segment)</span>
+                    }
+                </div>
+            }
+            @if (swim.Notes is { } notes)
+            {
+                <div class="view-notes">@notes</div>
+            }
+        </li>
+        break;
+
+    case GroupItem group:
+        <li class="view-group">
+            <div class="view-line group-head">
+                <span class="desc"><strong>@SetNotation.DescribeGroup(group)</strong></span>
+                <span class="dist">@group.TotalDistance.ToString("N0")</span>
+            </div>
+            @if (group.Notes is { } groupNotes)
+            {
+                <div class="view-notes">@groupNotes</div>
+            }
+            <ul class="view-items">
+                @foreach (var child in group.Children)
+                {
+                    <SetItemView Item="child" />
+                }
+            </ul>
+        </li>
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired] public required SetItem Item { get; set; }
+}

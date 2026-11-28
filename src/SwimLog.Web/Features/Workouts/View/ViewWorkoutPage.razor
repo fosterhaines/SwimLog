@@ -1,0 +1,79 @@
+@page "/workouts/{Id:guid}"
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+@if (!_loaded)
+{
+    <PageTitle>SwimLog</PageTitle>
+    <p class="muted">Loading…</p>
+}
+else if (_workout is null)
+{
+    <PageTitle>Not found · SwimLog</PageTitle>
+    <h1>Workout not found</h1>
+    <p><a href="/">Back to workouts</a></p>
+}
+else
+{
+    var w = _workout;
+    <PageTitle>@(w.Title ?? w.Date.ToString("MMM d")) · SwimLog</PageTitle>
+
+    <div class="view-header">
+        <div>
+            <p class="eyebrow">@w.Date.ToString("dddd, MMMM d, yyyy")</p>
+            <h1>@(w.Title ?? "Workout")</h1>
+        </div>
+        <a class="btn" href="/">All workouts</a>
+    </div>
+
+    <dl class="stats card">
+        <div><dt>Distance</dt><dd>@Labels.Distance(w.TotalDistance, w.Course)</dd></div>
+        <div><dt>Pool</dt><dd>@Labels.Course(w.Course)</dd></div>
+        @if (w.Duration is { } duration)
+        {
+            <div><dt>Time</dt><dd>@TimeText.Format(duration)</dd></div>
+        }
+        @if (w.Rpe is { } rpe)
+        {
+            <div><dt>RPE</dt><dd>@rpe / 10</dd></div>
+        }
+        @if (w.Location is { } location)
+        {
+            <div><dt>Location</dt><dd>@location</dd></div>
+        }
+    </dl>
+
+    @if (w.Notes is { } notes)
+    {
+        <p class="workout-notes">@notes</p>
+    }
+
+    @foreach (var section in w.Sections)
+    {
+        <section class="card view-section">
+            <header class="section-head">
+                <h2>@Labels.SectionName(section)</h2>
+                <span class="section-total">@Labels.Distance(section.TotalDistance, w.Course)</span>
+            </header>
+            <ul class="view-items">
+                @foreach (var item in section.Items)
+                {
+                    <SetItemView Item="item" />
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Workout? _workout;
+    private bool _loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _workout = await ViewWorkout.Handle(db, Id);
+        _loaded = true;
+    }
+}
