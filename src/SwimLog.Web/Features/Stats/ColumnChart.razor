@@ -1,0 +1,142 @@
+@* Single-series column chart in SVG: hairline grid, 4px rounded caps, the peak labelled,
+   a per-column hover/focus tooltip, and a table view so no value is hover-only. *@
+@using System.Globalization
+
+<figure class="column-chart">
+    <div class="chart-plot" @onpointerleave="() => _active = null">
+        <svg viewBox="0 0 @F(W) @F(H)" role="img" aria-label="@AriaLabel">
+            @foreach (var tick in Ticks)
+            {
+                var y = Y(tick);
+                <line class="grid @(tick == 0 ? "baseline" : null)" x1="@F(Left)" x2="@F(W - Right)" y1="@F(y)" y2="@F(y)" />
+                <g><text class="tick y" x="@F(Left - 8)" y="@F(y)">@TickText(tick)</text></g>
+            }
+
+            @for (var i = 0; i < Columns.Count; i++)
+            {
+                var index = i;
+                var column = Columns[i];
+                var x = Left + Band * i + (Band - BarWidth) / 2;
+                if (column.Value > 0)
+                {
+                    <path class="bar @(_active == index ? "active" : null)" d="@ColumnPath(x, Y(column.Value), BarWidth, Y(0) - Y(column.Value))" />
+                }
+                if (index == PeakIndex && column.Value > 0)
+                {
+                    <g><text class="cap-label" x="@F(x + BarWidth / 2)" y="@F(Y(column.Value) - 7)">@column.Value.ToString("N0")</text></g>
+                }
+                if (ShowXLabel(index))
+                {
+                    <g><text class="tick x" x="@F(x + BarWidth / 2)" y="@F(H - 8)">@column.Label</text></g>
+                }
+                @* Hit target: the whole band, not just the painted bar. *@
+                <rect class="hit" x="@F(Left + Band * index)" y="@F(Top)" width="@F(Band)" height="@F(PlotHeight)"
+                      tabindex="0" role="button" aria-label="@($"{column.LongLabel}: {column.Value:N0} {Unit}")"
+                      @onpointerenter="() => _active = index" @onfocus="() => _active = index" @onblur="() => _active = null" />
+            }
+        </svg>
+
+        @if (_active is { } a && a < Columns.Count)
+        {
+            var column = Columns[a];
+            var left = (Left + Band * a + Band / 2) / W * 100;
+            var top = Y(column.Value) / H * 100;
+            <div class="chart-tooltip" style="left: @F(left)%; top: @F(top)%">
+                <strong>@column.Value.ToString("N0") @Unit</strong>
+                <span>@column.LongLabel</span>
+                @if (column.Detail is not null)
+                {
+                    <span class="muted">@column.Detail</span>
+                }
+            </div>
+        }
+    </div>
+
+    <details class="table-view">
+        <summary>Show as table</summary>
+        <table>
+            <thead><tr><th>@PeriodHeader</th><th class="num">Distance (@Unit)</th><th class="num">Workouts</th></tr></thead>
+            <tbody>
+                @foreach (var column in Columns)
+                {
+                    <tr><td>@column.LongLabel</td><td class="num">@column.Value.ToString("N0")</td><td class="num">@column.Count</td></tr>
+                }
+            </tbody>
+        </table>
+    </details>
+</figure>
+
+@code {
+    public sealed record Column(string Label, string LongLabel, int Value, int Count, string? Detail = null);
+
+    [Parameter, EditorRequired] public required IReadOnlyList<Column> Columns { get; set; }
+    [Parameter, EditorRequired] public required string Unit { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Column chart";
+    [Parameter] public string PeriodHeader { get; set; } = "Period";
+
+    private const double W = 1000, H = 250, Left = 56, Right = 8, Top = 26, Bottom = 30;
+    private const double PlotWidth = W - Left - Right, PlotHeight = H - Top - Bottom;
+
+    private int? _active;
+
+    private double Band => PlotWidth / Math.Max(1, Columns.Count);
+    private double BarWidth => Math.Min(24, Band * 0.6);
+
+    private (double Max, double Step) Scale
+    {
+        get
+        {
+            var max = Columns.Count == 0 ? 0 : Columns.Max(c => c.Value);
+            if (max <= 0) return (1000, 250);
+            var rough = max / 5.0;   // aim for at most five intervals
+            var magnitude = Math.Pow(10, Math.Floor(Math.Log10(rough)));
+            var normalized = rough / magnitude;
+            var nice = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10;
+            var step = nice * magnitude;
+            return (Math.Ceiling(max / step) * step, step);
+        }
+    }
+
+    private IEnumerable<double> Ticks
+    {
+        get
+        {
+            var (max, step) = Scale;
+            for (var v = 0.0; v <= max + step / 2; v += step) yield return v;
+        }
+    }
+
+    private double Y(double value) => Top + PlotHeight - value / Scale.Max * PlotHeight;
+
+    private int PeakIndex
+    {
+        get
+        {
+            var best = -1;
+            for (var i = 0; i < Columns.Count; i++)
+                if (best < 0 || Columns[i].Value > Columns[best].Value) best = i;
+            return best;
+        }
+    }
+
+    /// <summary>Thin out x labels past ~12, always keeping the most recent.</summary>
+    private bool ShowXLabel(int index)
+    {
+        var every = (int)Math.Ceiling(Columns.Count / 12.0);
+        return (Columns.Count - 1 - index) % every == 0;
+    }
+
+    private string TickText(double value) =>
+        value == 0 ? "0"
+        : Scale.Max >= 10_000 ? $"{(value / 1000).ToString("0.#", CultureInfo.InvariantCulture)}K"
+        : value.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>Column with a 4px rounded top and a square base.</summary>
+    private static string ColumnPath(double x, double y, double width, double height)
+    {
+        var r = Math.Min(4, Math.Min(width / 2, height));
+        return $"M{F(x)},{F(y + height)} V{F(y + r)} Q{F(x)},{F(y)} {F(x + r)},{F(y)} H{F(x + width - r)} Q{F(x + width)},{F(y)} {F(x + width)},{F(y + r)} V{F(y + height)} Z";
+    }
+
+    private static string F(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,168 @@
+@page "/stats"
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Stats · SwimLog</PageTitle>
+
+<h1>Stats</h1>
+
+<div class="filter-row">
+    <nav class="segmented" aria-label="Period">
+        @foreach (var (key, period, label) in Periods)
+        {
+            <a href="@Href(key, UnitKey)" class="@(period == _period ? "on" : null)" aria-current="@(period == _period ? "true" : null)">@label</a>
+        }
+    </nav>
+    <nav class="segmented" aria-label="Unit">
+        <a href="@Href(PeriodKey, "yd")" class="@(_result?.Unit == GetStats.DistanceUnit.Yards ? "on" : null)">Yards</a>
+        <a href="@Href(PeriodKey, "m")" class="@(_result?.Unit == GetStats.DistanceUnit.Meters ? "on" : null)">Meters</a>
+    </nav>
+</div>
+
+@if (_result is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    var r = _result;
+    var unit = r.Unit == GetStats.DistanceUnit.Yards ? "yd" : "m";
+    <div class="stats-body @(_loading ? "refreshing" : null)">
+        <section class="card kpis">
+            <div class="hero">
+                <span class="kpi-label">Distance</span>
+                <span class="hero-value">@r.TotalDistance.ToString("N0") <small>@unit</small></span>
+                <span class="kpi-sub">@RangeText(r)</span>
+            </div>
+            <div class="tile">
+                <span class="kpi-label">Workouts</span>
+                <span class="tile-value">@r.Workouts</span>
+            </div>
+            <div class="tile">
+                <span class="kpi-label">Time in water</span>
+                <span class="tile-value">@(r.WorkoutsWithTime > 0 ? HoursText(r.TimeInWater) : "—")</span>
+                @if (r.WorkoutsWithTime > 0 && r.WorkoutsWithTime < r.Workouts)
+                {
+                    <span class="kpi-sub">from @r.WorkoutsWithTime of @r.Workouts workouts</span>
+                }
+            </div>
+            <div class="tile">
+                <span class="kpi-label">Average workout</span>
+                <span class="tile-value">@(r.Workouts > 0 ? $"{r.TotalDistance / r.Workouts:N0}" : "—") <small>@(r.Workouts > 0 ? unit : null)</small></span>
+            </div>
+            <div class="tile">
+                <span class="kpi-label">Average RPE</span>
+                <span class="tile-value">@(r.AverageRpe is { } rpe ? rpe.ToString("0.0") : "—")</span>
+            </div>
+        </section>
+
+        @if (r.MixedUnits)
+        {
+            <p class="muted note">Includes yards and meters; everything is shown in @(unit == "yd" ? "yards" : "meters") (1 yd = 0.9144 m).</p>
+        }
+
+        @if (r.Workouts == 0)
+        {
+            <div class="card empty-state">
+                <p>No workouts in this period.</p>
+                <a class="btn primary" href="/workouts/new">Log a workout</a>
+            </div>
+        }
+        else
+        {
+            <section class="card">
+                <h2>Distance per @GroupingName(r.Grouping)</h2>
+                <ColumnChart Columns="Columns(r, unit)" Unit="@unit" PeriodHeader="@Capitalized(GroupingName(r.Grouping))"
+                             AriaLabel="@($"Distance per {GroupingName(r.Grouping)}, {RangeText(r)}")" />
+            </section>
+
+            <div class="breakdowns">
+                <section class="card">
+                    <h2>By effort</h2>
+                    <ShareList Total="r.TotalDistance" Rows="EffortRows(r)" />
+                </section>
+                <section class="card">
+                    <h2>By activity</h2>
+                    <ShareList Total="r.TotalDistance" Rows="@r.ByActivity.Select(s => new ShareList.Row(s.Key.ToString(), s.Distance)).ToList()" />
+                </section>
+                <section class="card">
+                    <h2>By stroke</h2>
+                    <ShareList Total="r.TotalDistance" Rows="@r.ByStroke.Select(s => new ShareList.Row(s.Key.ToString(), s.Distance)).ToList()" />
+                </section>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "period")] public string? PeriodKey { get; set; }
+    [SupplyParameterFromQuery(Name = "unit")] public string? UnitKey { get; set; }
+
+    private static readonly (string Key, GetStats.Period Period, string Label)[] Periods =
+    [
+        ("12w", GetStats.Period.Weeks12, "12 weeks"),
+        ("6m", GetStats.Period.Months6, "6 months"),
+        ("12m", GetStats.Period.Months12, "12 months"),
+        ("ytd", GetStats.Period.YearToDate, "This year"),
+        ("all", GetStats.Period.AllTime, "All time"),
+    ];
+
+    private GetStats.Period _period;
+    private GetStats.Result? _result;
+    private bool _loading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _period = Periods.FirstOrDefault(p => p.Key == PeriodKey, Periods[0]).Period;
+        GetStats.DistanceUnit? unit = UnitKey switch
+        {
+            "yd" => GetStats.DistanceUnit.Yards,
+            "m" => GetStats.DistanceUnit.Meters,
+            _ => null,
+        };
+
+        _loading = true;   // keep the previous render, dimmed, while this loads
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _result = await GetStats.Handle(db, new GetStats.Query(_period, unit, DateOnly.FromDateTime(DateTime.Now)));
+        _loading = false;
+    }
+
+    private static string Href(string? period, string? unit)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrEmpty(period)) query.Add($"period={period}");
+        if (!string.IsNullOrEmpty(unit)) query.Add($"unit={unit}");
+        return query.Count == 0 ? "/stats" : "/stats?" + string.Join("&", query);
+    }
+
+    private static List<ColumnChart.Column> Columns(GetStats.Result r, string unit) =>
+        r.Buckets.Select(b => r.Grouping switch
+        {
+            GetStats.Grouping.Week => new ColumnChart.Column(
+                b.Start.ToString("MMM d"), $"Week of {b.Start:MMM d, yyyy}", b.Distance, b.Workouts, WorkoutCount(b.Workouts)),
+            GetStats.Grouping.Month => new ColumnChart.Column(
+                b.Start.Month == 1 || b == r.Buckets[0] ? $"{b.Start:MMM} '{b.Start:yy}" : b.Start.ToString("MMM"),
+                b.Start.ToString("MMMM yyyy"), b.Distance, b.Workouts, WorkoutCount(b.Workouts)),
+            _ => new ColumnChart.Column(
+                b.Start.Year.ToString(), b.Start.Year.ToString(), b.Distance, b.Workouts, WorkoutCount(b.Workouts)),
+        }).ToList();
+
+    private static List<ShareList.Row> EffortRows(GetStats.Result r) =>
+        r.ByEffort.Select(s => s.Key is { } effort
+                ? new ShareList.Row(effort.ToString(), s.Distance, $"effort-{effort.ToString().ToLowerInvariant()}")
+                : new ShareList.Row("Not set", s.Distance, "effort-none"))
+            .ToList();
+
+    private static string WorkoutCount(int n) => n == 1 ? "1 workout" : $"{n} workouts";
+
+    private static string GroupingName(GetStats.Grouping g) => g.ToString().ToLowerInvariant();
+
+    private static string Capitalized(string s) => char.ToUpperInvariant(s[0]) + s[1..];
+
+    private static string RangeText(GetStats.Result r) =>
+        r.From.Year == r.To.Year
+            ? $"{r.From:MMM d} – {r.To:MMM d, yyyy}"
+            : $"{r.From:MMM d, yyyy} – {r.To:MMM d, yyyy}";
+
+    private static string HoursText(TimeSpan t) =>
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m" : $"{t.Minutes}m";
+}
