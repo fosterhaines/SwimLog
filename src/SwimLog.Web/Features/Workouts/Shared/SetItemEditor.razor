@@ -1,0 +1,178 @@
+@* Recursive editor for one set item: a swim (with optional segments) or a group of items. *@
+
+<div class="set-item @(Item is GroupItem ? "is-group" : "is-swim")">
+    @switch (Item)
+    {
+        case SwimItem swim:
+            <div class="set-row">
+                <input type="number" class="num" min="1" aria-label="Repeats" title="Repeats"
+                       @bind="swim.Repeat" @bind:after="Context.Changed" />
+                <span class="times">×</span>
+                <input type="number" class="num dist" min="1" step="25" aria-label="Distance" title="Distance (@Context.Unit)"
+                       @bind="swim.Distance" @bind:after="Context.Changed" />
+                <select aria-label="Activity" @bind="swim.Activity" @bind:after="Context.Changed"><EnumOptions TEnum="Activity" /></select>
+                <select aria-label="Stroke" @bind="swim.Stroke" @bind:after="Context.Changed"><EnumOptions TEnum="Stroke" /></select>
+                <select aria-label="Effort" class="@(swim.Effort is null ? "placeholder" : null)"
+                        @bind="swim.Effort" @bind:after="Context.Changed"><EnumOptions TEnum="Effort" EmptyText="effort" /></select>
+                <span class="at">@@</span>
+                <TimeInput @bind-Value="swim.SendOff" @bind-Value:after="Context.Changed" Placeholder="send-off" Title="Send-off interval, e.g. 1:30" />
+                <span class="row-total" title="Distance for this line">@swim.TotalDistance.ToString("N0")</span>
+                @Actions
+            </div>
+
+            @if (_expanded)
+            {
+                <div class="set-details">
+                    <label>Pattern
+                        <select @bind="swim.Pattern" @bind:after="Context.Changed"><EnumOptions TEnum="EffortPattern" /></select>
+                    </label>
+                    <label>Rest
+                        <TimeInput @bind-Value="swim.RestAfter" @bind-Value:after="Context.Changed" Placeholder=":15" Title="Rest after each rep" />
+                    </label>
+                    <span class="chips" role="group" aria-label="Equipment">
+                        @foreach (var flag in Labels.EquipmentFlags)
+                        {
+                            <button type="button" class="chip @(swim.Equipment.HasFlag(flag) ? "on" : null)"
+                                    aria-pressed="@swim.Equipment.HasFlag(flag)"
+                                    @onclick="() => ToggleEquipment(swim, flag)">@Labels.EquipmentName(flag)</button>
+                        }
+                    </span>
+                    <input type="text" class="notes" placeholder="Notes" @bind="swim.Notes" />
+                    @if (swim.Segments.Count == 0)
+                    {
+                        <button type="button" class="btn small" @onclick="() => StartSegments(swim)"
+                                title="Split each rep into continuous parts, e.g. 150 easy / 100 strong / 50 race">Break into segments</button>
+                    }
+                </div>
+            }
+            else if (Extras(swim) is { Length: > 0 } extras)
+            {
+                <div class="set-extras" @onclick="() => _expanded = true">@extras</div>
+            }
+
+            @if (swim.Segments.Count > 0)
+            {
+                var sum = swim.Segments.Sum(s => s.Distance);
+                <div class="segments">
+                    @for (var i = 0; i < swim.Segments.Count; i++)
+                    {
+                        var index = i;
+                        var segment = swim.Segments[i];
+                        <div class="segment-row">
+                            <input type="number" class="num dist" min="1" step="25" aria-label="Segment distance"
+                                   @bind="segment.Distance" @bind:after="Context.Changed" />
+                            <select aria-label="Segment effort" class="effort-@segment.Effort.ToString().ToLowerInvariant()"
+                                    @bind="segment.Effort" @bind:after="Context.Changed"><EnumOptions TEnum="Effort" /></select>
+                            <select aria-label="Segment activity" @bind="segment.Activity"><EnumOptions TEnum="Activity" EmptyText="same activity" /></select>
+                            <select aria-label="Segment stroke" @bind="segment.Stroke"><EnumOptions TEnum="Stroke" EmptyText="same stroke" /></select>
+                            <input type="text" class="notes" placeholder="Notes" @bind="segment.Notes" />
+                            <button type="button" class="icon danger" title="Remove segment" @onclick="() => RemoveSegment(swim, index)">✕</button>
+                        </div>
+                    }
+                    <div class="segment-footer">
+                        <button type="button" class="btn small" @onclick="() => AddSegment(swim)">+ Segment</button>
+                        <span class="segment-sum @(sum == swim.Distance ? "ok" : "warn")">
+                            @sum of @swim.Distance @Context.Unit
+                        </span>
+                    </div>
+                </div>
+            }
+            break;
+
+        case GroupItem group:
+            <div class="set-row group-row">
+                <input type="number" class="num" min="1" aria-label="Rounds" title="Rounds"
+                       @bind="group.Repeat" @bind:after="Context.Changed" />
+                <span class="label">@(group.Repeat == 1 ? "round" : "rounds")</span>
+                <label class="inline">rest
+                    <TimeInput @bind-Value="group.RestAfter" @bind-Value:after="Context.Changed" Placeholder="1:00" Title="Rest between rounds" />
+                </label>
+                <input type="text" class="notes" placeholder="Notes, e.g. round 2 backstroke" @bind="group.Notes" />
+                <span class="row-total" title="Distance for all rounds">@group.TotalDistance.ToString("N0")</span>
+                @Actions
+            </div>
+            <div class="group-children">
+                @foreach (var child in group.Children)
+                {
+                    <SetItemEditor @key="child" Item="child" Siblings="group.Children" />
+                }
+                <AddItemButtons Target="group.Children" />
+            </div>
+            break;
+    }
+</div>
+
+@code {
+    [CascadingParameter] public required SetEditorContext Context { get; set; }
+
+    [Parameter, EditorRequired] public required SetItem Item { get; set; }
+
+    /// <summary>The list that owns <see cref="Item"/>; used for move and remove.</summary>
+    [Parameter, EditorRequired] public required List<SetItem> Siblings { get; set; }
+
+    private bool _expanded;
+
+    private int Index => Siblings.IndexOf(Item);
+
+    private RenderFragment Actions => @<span class="item-actions">
+        @if (Item is SwimItem)
+        {
+            <button type="button" class="icon @(_expanded ? "on" : null)" title="More options" @onclick="() => _expanded = !_expanded">⋯</button>
+        }
+        <button type="button" class="icon" title="Move up" disabled="@(Index <= 0)" @onclick="() => Move(-1)">↑</button>
+        <button type="button" class="icon" title="Move down" disabled="@(Index >= Siblings.Count - 1)" @onclick="() => Move(1)">↓</button>
+        <button type="button" class="icon danger" title="Remove" @onclick="Remove">✕</button>
+    </span>;
+
+    private void Move(int offset)
+    {
+        var from = Index;
+        var to = from + offset;
+        if (from < 0 || to < 0 || to >= Siblings.Count) return;
+        (Siblings[from], Siblings[to]) = (Siblings[to], Siblings[from]);
+        Context.Changed();
+    }
+
+    private void Remove()
+    {
+        Siblings.Remove(Item);
+        Context.Changed();
+    }
+
+    private void ToggleEquipment(SwimItem swim, Equipment flag)
+    {
+        swim.Equipment ^= flag;
+        Context.Changed();
+    }
+
+    private void StartSegments(SwimItem swim)
+    {
+        swim.Segments.Add(new Segment { Distance = swim.Distance, Effort = swim.Effort ?? Effort.Easy });
+        Context.Changed();
+    }
+
+    private void AddSegment(SwimItem swim)
+    {
+        // Default the new segment to whatever distance is still unaccounted for.
+        var remaining = swim.Distance - swim.Segments.Sum(s => s.Distance);
+        swim.Segments.Add(new Segment { Distance = remaining > 0 ? remaining : 25, Effort = Effort.Strong });
+        Context.Changed();
+    }
+
+    private void RemoveSegment(SwimItem swim, int index)
+    {
+        swim.Segments.RemoveAt(index);
+        Context.Changed();
+    }
+
+    /// <summary>Summary of the hidden "more" fields, shown while collapsed.</summary>
+    private static string Extras(SwimItem swim)
+    {
+        var parts = new List<string>();
+        if (swim.Pattern != EffortPattern.Steady) parts.Add(Labels.Pattern(swim.Pattern).ToLowerInvariant());
+        if (swim.RestAfter is { } rest) parts.Add($"{TimeText.FormatShort(rest)} rest");
+        parts.AddRange(Labels.EquipmentFlags.Where(f => swim.Equipment.HasFlag(f)).Select(f => Labels.EquipmentName(f).ToLowerInvariant()));
+        if (!string.IsNullOrWhiteSpace(swim.Notes)) parts.Add($"“{swim.Notes.Trim()}”");
+        return string.Join(" · ", parts);
+    }
+}

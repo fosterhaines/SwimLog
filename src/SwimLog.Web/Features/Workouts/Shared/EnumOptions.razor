@@ -1,0 +1,19 @@
+@* <option> list for an enum, for use inside <select @bind="...">. *@
+@typeparam TEnum where TEnum : struct, Enum
+
+@if (EmptyText is not null)
+{
+    <option value="">@EmptyText</option>
+}
+@foreach (var value in Values ?? Enum.GetValues<TEnum>())
+{
+    <option value="@value">@Labels.For(value)</option>
+}
+
+@code {
+    /// <summary>When set, adds a blank first option (for nullable enums).</summary>
+    [Parameter] public string? EmptyText { get; set; }
+
+    /// <summary>Restrict the options; defaults to every value.</summary>
+    [Parameter] public IEnumerable<TEnum>? Values { get; set; }
+}

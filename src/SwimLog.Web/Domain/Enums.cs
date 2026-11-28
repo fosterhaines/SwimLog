@@ -23,3 +23,15 @@ public enum Equipment
     Kickboard = 16,
     Band = 32,
 }
+
+public static class SectionTypeExtensions
+{
+    public static string DisplayName(this SectionType type) => type switch
+    {
+        SectionType.WarmUp => "Warm-up",
+        SectionType.PreSet => "Pre-set",
+        SectionType.MainSet => "Main set",
+        SectionType.CoolDown => "Cool-down",
+        _ => type.ToString(),
+    };
+}

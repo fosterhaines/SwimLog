@@ -1,0 +1,41 @@
+@* Text box for a swim-style time ("1:30", ":30", "1:15:00"). Invalid text is kept and flagged, not discarded. *@
+
+<input type="text"
+       class="time-input @(_invalid ? "invalid" : null)"
+       value="@_text"
+       placeholder="@Placeholder"
+       title="@(_invalid ? "Use m:ss, e.g. 1:30" : Title)"
+       aria-label="@Title"
+       @onchange="OnChangeAsync" />
+
+@code {
+    [Parameter] public TimeSpan? Value { get; set; }
+    [Parameter] public EventCallback<TimeSpan?> ValueChanged { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public bool BareNumberIsMinutes { get; set; }
+
+    private string? _text;
+    private bool _invalid;
+
+    protected override void OnParametersSet()
+    {
+        if (!_invalid) _text = TimeText.Format(Value);
+    }
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString();
+        if (TimeText.TryParse(text, BareNumberIsMinutes, out var value))
+        {
+            _invalid = false;
+            _text = TimeText.Format(value);
+            await ValueChanged.InvokeAsync(value);
+        }
+        else
+        {
+            _invalid = true;
+            _text = text;
+        }
+    }
+}

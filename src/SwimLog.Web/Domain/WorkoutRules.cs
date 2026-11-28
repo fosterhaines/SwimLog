@@ -19,7 +19,7 @@ public static class WorkoutRules
         for (var s = 0; s < workout.Sections.Count; s++)
         {
             var section = workout.Sections[s];
-            var label = section.Name ?? section.Type.ToString();
+            var label = string.IsNullOrWhiteSpace(section.Name) ? section.Type.DisplayName() : section.Name;
 
             if (section.Type == SectionType.Other && string.IsNullOrWhiteSpace(section.Name))
                 errors.Add($"Section {s + 1}: an 'Other' section needs a name.");
