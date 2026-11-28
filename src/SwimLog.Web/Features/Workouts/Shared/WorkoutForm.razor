@@ -36,17 +36,85 @@
             </label>
         </div>
 
-        @foreach (var section in Workout.Sections)
-        {
-            <SectionEditor @key="section" Section="section" Sections="Workout.Sections" />
-        }
-
-        <div class="add-section">
-            <select aria-label="New section type" @bind="_newSectionType">
-                <EnumOptions TEnum="SectionType" Values="SectionEditor.OptionalTypes" />
-            </select>
-            <button type="button" class="btn" @onclick="AddSection">+ Add section</button>
+        <div class="mode-row">
+            <div class="segmented" role="group" aria-label="How to enter sets">
+                <button type="button" class="@(_textMode ? null : "on")" aria-pressed="@(!_textMode)" @onclick="ShowBuilder">Builder</button>
+                <button type="button" class="@(_textMode ? "on" : null)" aria-pressed="@_textMode" @onclick="ShowText">Text</button>
+            </div>
+            <span class="muted mode-hint">@(_textMode ? "Type or paste the whole workout. Switching back reads it into the builder." : "Or type the workout as text.")</span>
         </div>
+
+        @if (_textMode)
+        {
+            <div class="card text-entry">
+                <textarea class="shorthand" rows="@TextRows" spellcheck="false" aria-label="Workout as text"
+                          @bind="_text" @bind:event="oninput" @bind:after="Reparse"></textarea>
+
+                <div class="text-status" aria-live="polite">
+                    @if (_parsed is { Succeeded: false } failed)
+                    {
+                        <ul class="parse-errors">
+                            @foreach (var error in failed.Errors.Take(6))
+                            {
+                                <li><span class="where">Line @error.Line, col @error.Column</span> @error.Message</li>
+                            }
+                            @if (failed.Errors.Count > 6)
+                            {
+                                <li class="muted">…and @(failed.Errors.Count - 6) more</li>
+                            }
+                        </ul>
+                        @if (_textBlocked)
+                        {
+                            <p class="blocked">
+                                Fix these to continue, or
+                                <button type="button" class="link" @onclick="DiscardText">discard the text changes</button>.
+                            </p>
+                        }
+                    }
+                    else if (_parsed is not null)
+                    {
+                        <span class="ok">✓ @_parsed.Sections.Count @(_parsed.Sections.Count == 1 ? "section" : "sections") · @ParsedTotal.ToString("N0") @_context.Unit</span>
+                        @foreach (var warning in _ruleWarnings)
+                        {
+                            <span class="muted rule-warning">· @warning</span>
+                        }
+                    }
+                </div>
+
+                <details class="cheatsheet">
+                    <summary>How to write it</summary>
+                    <pre>Main set                    a heading starts each section
+10x100 strong @@1:30         reps x distance, words, send-off
+4x50 kick fly w/ fins :15 rest
+3x{3x300 [150 easy / 100 strong / 50 race]} 1:00 rest
+200 easy "notes go in quotes"</pre>
+                    <dl>
+                        <dt>Headings</dt><dd>Warm-up, Pre-set, Drill, Kick, Pull, Main set, Cool-down, Other: <em>name</em></dd>
+                        <dt>Activity</dt><dd>swim kick pull drill</dd>
+                        <dt>Stroke</dt><dd>free back breast fly IM choice</dd>
+                        <dt>Effort</dt><dd>easy moderate strong threshold race sprint</dd>
+                        <dt>Pattern</dt><dd>descend build negative split odds/evens</dd>
+                        <dt>Gear</dt><dd>w/ fins, paddles, pull buoy, snorkel, kickboard, band</dd>
+                        <dt>Groups</dt><dd><code>3x{ … }</code> repeats everything inside; separate sets with new lines or <code>;</code></dd>
+                        <dt>Segments</dt><dd><code>[150 easy / 50 race]</code> splits each rep with no rest between parts</dd>
+                    </dl>
+                </details>
+            </div>
+        }
+        else
+        {
+            @foreach (var section in Workout.Sections)
+            {
+                <SectionEditor @key="section" Section="section" Sections="Workout.Sections" />
+            }
+
+            <div class="add-section">
+                <select aria-label="New section type" @bind="_newSectionType">
+                    <EnumOptions TEnum="SectionType" Values="SectionEditor.OptionalTypes" />
+                </select>
+                <button type="button" class="btn" @onclick="AddSection">+ Add section</button>
+            </div>
+        }
 
         @if (Errors.Count > 0)
         {
@@ -62,13 +130,13 @@
         }
 
         <div class="form-footer">
-            <span class="grand-total">Total <strong>@Workout.CalculateTotalDistance().ToString("N0")</strong> @_context.Unit</span>
+            <span class="grand-total">Total <strong>@(_textMode && _parsed is { Succeeded: true } ? ParsedTotal.ToString("N0") : Workout.CalculateTotalDistance().ToString("N0"))</strong> @_context.Unit</span>
             <span class="footer-actions">
                 @if (CancelHref is not null)
                 {
                     <a class="btn" href="@CancelHref">Cancel</a>
                 }
-                <button type="button" class="btn primary" disabled="@Busy" @onclick="OnSubmit">@SubmitText</button>
+                <button type="button" class="btn primary" disabled="@Busy" @onclick="SubmitAsync">@SubmitText</button>
             </span>
         </div>
     </div>
@@ -97,11 +165,80 @@
         }
     }
 
-    /// <summary>True when the workout differs from how it was loaded (or last saved).</summary>
-    public bool IsDirty => Snapshot() != _snapshot;
+    /// <summary>True when the workout (or unapplied text) differs from how it was loaded or last saved.</summary>
+    public bool IsDirty => Snapshot() != _snapshot || (_textMode && _text != _textAtOpen);
 
     /// <summary>Call after a successful save so navigating away doesn't prompt.</summary>
-    public void MarkSaved() => _snapshot = Snapshot();
+    public void MarkSaved()
+    {
+        _snapshot = Snapshot();
+        _textAtOpen = _text;
+    }
+
+    // ---------- text mode ----------
+
+    private bool _textMode;
+    private string _text = "";
+    private string _textAtOpen = "";
+    private SetShorthand.Result? _parsed;
+    private IReadOnlyList<string> _ruleWarnings = [];
+    private bool _textBlocked;
+
+    private int ParsedTotal => _parsed?.Sections.Sum(s => s.TotalDistance) ?? 0;
+
+    private int TextRows => Math.Clamp(_text.Count(c => c == '\n') + 3, 10, 30);
+
+    private void ShowText()
+    {
+        if (_textMode) return;
+        _text = _textAtOpen = SetShorthand.Format(Workout.Sections);
+        _textMode = true;
+        Reparse();
+    }
+
+    private void ShowBuilder()
+    {
+        if (!_textMode) return;
+        if (TryApplyText()) _textMode = false;
+    }
+
+    private void DiscardText()
+    {
+        _textMode = false;
+        _textBlocked = false;
+    }
+
+    private void Reparse()
+    {
+        _parsed = SetShorthand.Parse(_text);
+        _textBlocked = _textBlocked && !_parsed.Succeeded;
+
+        // Domain rules (one pre-set, segment sums…) are shown as hints; saving enforces them.
+        _ruleWarnings = _parsed.Succeeded
+            ? WorkoutRules.Validate(new Workout { Sections = _parsed.Sections })
+            : [];
+    }
+
+    /// <summary>Replaces the workout's sections with the parsed text. False if the text has errors.</summary>
+    private bool TryApplyText()
+    {
+        if (_text == _textAtOpen) return true;   // untouched: keep the original objects
+        Reparse();
+        if (_parsed is not { Succeeded: true } ok)
+        {
+            _textBlocked = true;
+            return false;
+        }
+        Workout.Sections = ok.Sections;
+        _textAtOpen = _text;
+        return true;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (_textMode && !TryApplyText()) return;
+        await OnSubmit.InvokeAsync();
+    }
 
     private string Snapshot() => JsonSerializer.Serialize(Workout, WorkoutJson.Options);
 
