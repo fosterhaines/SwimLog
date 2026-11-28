@@ -1,0 +1,71 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using SwimLog.Web.Domain;
+
+namespace SwimLog.Web.Data;
+
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    public DbSet<Workout> Workouts => Set<Workout>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        var workout = modelBuilder.Entity<Workout>();
+
+        workout.ToTable("Workouts");
+        workout.HasKey(w => w.Id);
+        workout.HasIndex(w => w.Date);
+
+        workout.Property(w => w.Course).HasConversion<byte>();
+        workout.Property(w => w.Title).HasMaxLength(200);
+        workout.Property(w => w.Location).HasMaxLength(200);
+        workout.Property(w => w.Notes).HasMaxLength(4000);
+
+        workout.Property(w => w.Duration)
+            .HasColumnName("DurationSeconds")
+            .HasConversion(
+                v => v.HasValue ? (int?)v.Value.TotalSeconds : null,
+                v => v.HasValue ? TimeSpan.FromSeconds(v.Value) : null);
+
+        // The whole section/set tree lives in one native SQL Server 2025 json column.
+        // A comparer is required so EF notices edits made inside the list.
+        workout.Property(w => w.Sections)
+            .HasColumnType("json")
+            .HasConversion(
+                v => WorkoutJson.Serialize(v),
+                v => WorkoutJson.Deserialize(v),
+                new ValueComparer<List<WorkoutSection>>(
+                    (a, b) => WorkoutJson.Serialize(a!) == WorkoutJson.Serialize(b!),
+                    v => WorkoutJson.Serialize(v).GetHashCode(),
+                    v => WorkoutJson.Deserialize(WorkoutJson.Serialize(v))));
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        StampWorkouts();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    public override int SaveChanges()
+    {
+        StampWorkouts();
+        return base.SaveChanges();
+    }
+
+    private void StampWorkouts()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var entry in ChangeTracker.Entries<Workout>())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+                continue;
+
+            var w = entry.Entity;
+            w.TotalDistance = w.CalculateTotalDistance();
+            w.SchemaVersion = Workout.CurrentSchemaVersion;
+            w.UpdatedUtc = now;
+            if (entry.State == EntityState.Added)
+                w.CreatedUtc = now;
+        }
+    }
+}

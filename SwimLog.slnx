@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SwimLog.Web/SwimLog.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SwimLog.Tests/SwimLog.Tests.csproj" />
+  </Folder>
+</Solution>

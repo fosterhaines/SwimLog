@@ -1,0 +1,40 @@
+using Microsoft.EntityFrameworkCore;
+using SwimLog.Web.Components;
+using SwimLog.Web.Data;
+using SwimLog.Web.Features.Health;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var connectionString = builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException(
+        "Connection string 'Default' is missing. Set ConnectionStrings__Default or use dotnet user-secrets.");
+
+builder.Services.AddDbContextFactory<AppDbContext>(options =>
+    options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
+
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+var app = builder.Build();
+
+// Single-user app: apply migrations on startup.
+await using (var db = await app.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+{
+    await db.Database.MigrateAsync();
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+}
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+
+// Local-only over plain HTTP inside Docker, so no HTTPS redirection / HSTS.
+app.UseAntiforgery();
+
+app.MapStaticAssets();
+app.MapHealthCheck();
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode();
+
+app.Run();
