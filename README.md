@@ -15,6 +15,25 @@ open http://localhost:8085
 - SQL Server runs as `linux/amd64` under Rosetta (Docker Desktop → Settings → General → "Use Rosetta…"). First start takes ~30 s.
 - Migrations are applied automatically on app startup.
 
+## Typing a workout
+
+The log and edit forms have a **Builder | Text** switch. The text format is one section heading per line, then one set per line:
+
+```
+Warm-up
+400 choice easy
+
+Pre-set
+10x100 moderate descend @1:30
+4x50 kick strong w/ fins :15 rest
+
+Main set
+3x{3x300 @4:30 [150 easy / 100 strong / 50 race]} 1:00 rest "Round 3 all out"
+```
+
+`{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
+The parser is `Features/Workouts/Shared/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
+
 ## Backup
 
 ```bash

@@ -439,3 +439,51 @@ select[class*="effort-"] { border-left: 6px solid var(--effort); }
 }
 .share-value { text-align: right; }
 .share-pct { text-align: right; color: var(--muted); }
+
+/* ---------- phase 6: text entry ---------- */
+.mode-row { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1rem; }
+.mode-row .segmented button {
+    border: none;
+    background: transparent;
+    padding: 0.3rem 0.85rem;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+.mode-row .segmented button:hover { color: var(--text); background: var(--surface-2); }
+.mode-row .segmented button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.mode-hint { font-size: 0.85rem; }
+
+.text-entry { display: flex; flex-direction: column; gap: 0.6rem; }
+textarea.shorthand {
+    width: 100%;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    padding: 0.7rem 0.8rem;
+    resize: vertical;
+    tab-size: 2;
+}
+.text-status { font-size: 0.88rem; min-height: 1.4rem; }
+.text-status .ok { color: var(--ok); font-weight: 600; }
+.rule-warning { margin-left: 0.4rem; }
+.parse-errors { margin: 0; padding-left: 1.1rem; color: var(--danger); }
+.parse-errors .where { font-weight: 600; margin-right: 0.3rem; }
+.blocked { margin: 0.4rem 0 0; color: var(--danger); }
+button.link { border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+.cheatsheet { font-size: 0.85rem; }
+.cheatsheet summary { cursor: pointer; color: var(--muted); }
+.cheatsheet pre {
+    background: var(--surface-2);
+    border-radius: 6px;
+    padding: 0.6rem 0.8rem;
+    margin: 0.5rem 0;
+    overflow-x: auto;
+    font-size: 0.82rem;
+}
+.cheatsheet dl { display: grid; grid-template-columns: 6rem 1fr; gap: 0.2rem 0.8rem; margin: 0; }
+.cheatsheet dt { color: var(--muted); font-weight: 600; }
+.cheatsheet dd { margin: 0; }
+.cheatsheet code { font-size: 0.82rem; background: var(--surface-2); padding: 0 0.25rem; border-radius: 4px; }
