@@ -34,11 +34,21 @@ Main set
 `{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
 The parser is `Features/Workouts/Shared/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
 
-## Backup
+## Backup and restore
+
+The app backs up the database on its own: once a day it checks `backups/`, and when the newest
+`SwimLog_<timestamp>.bak` is 21 days old or more it takes a new one, then keeps only the 3 newest.
+A backup missed while the Mac was off happens at the next check. The last and next backup dates are
+shown at the bottom of the Stats page. Settings are in the `Backup` config section (`IntervalDays`, `Keep`).
 
 ```bash
-./backup.sh                 # writes backups/SwimLog_<timestamp>.bak
+./backup.sh                                     # back up now (e.g. before a risky change)
+./restore.sh --verify SwimLog_<timestamp>.bak   # restore into a scratch database and compare counts
+./restore.sh SwimLog_<timestamp>.bak            # replace the live data (asks first, backs up current data)
 ```
+
+`http://localhost:8085/export` (also linked from the Stats page) downloads every workout as JSON,
+a readable copy that doesn't need SQL Server.
 
 ## Develop
 
@@ -61,6 +71,7 @@ src/SwimLog.Web/
   Domain/      Workout → WorkoutSection → SetItem tree (SwimItem | GroupItem), Segment, WorkoutRules
   Data/        AppDbContext (Sections stored in one native json column), migrations
   Features/    one folder per slice: UI + static handler, using AppDbContext directly
+               (Backup/ also has the BackupWorker hosted service)
 tests/SwimLog.Tests/
 ```
 

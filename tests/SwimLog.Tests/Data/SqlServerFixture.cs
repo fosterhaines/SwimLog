@@ -16,6 +16,15 @@ public sealed class SqlServerFixture : IAsyncLifetime
             .UseSqlServer(_container.GetConnectionString())
             .Options);
 
+    /// <summary>A context on a separate database in the same container, for tests that need their own.</summary>
+    public AppDbContext CreateContext(string database) =>
+        new(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(_container.GetConnectionString())
+            {
+                InitialCatalog = database,
+            }.ConnectionString)
+            .Options);
+
     public async Task InitializeAsync()
     {
         await _container.StartAsync();

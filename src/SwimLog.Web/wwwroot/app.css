@@ -378,6 +378,7 @@ select[class*="effort-"] { border-left: 6px solid var(--effort); }
 .tile-value small { font-size: 0.6em; }
 .kpi-sub { color: var(--muted); font-size: 0.8rem; }
 .note { margin: -0.4rem 0 1rem; font-size: 0.85rem; }
+.backup-status { margin: 1.5rem 0 0; font-size: 0.85rem; text-align: center; }
 
 .column-chart { margin: 0.5rem 0 0; }
 .chart-plot { position: relative; }
