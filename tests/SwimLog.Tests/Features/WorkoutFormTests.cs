@@ -6,6 +6,8 @@ namespace SwimLog.Tests.Features;
 
 public class WorkoutFormTests : BunitContext
 {
+    public WorkoutFormTests() => JSInterop.Mode = JSRuntimeMode.Loose;   // NavigationLock calls into JS
+
     private (IRenderedComponent<WorkoutForm> Form, Workout Workout) RenderNew()
     {
         var workout = Workout.CreateNew(new DateOnly(2026, 11, 27), PoolCourse.SCY);
@@ -72,5 +74,28 @@ public class WorkoutFormTests : BunitContext
 
         form.Find("button[title='Remove section']").Click();
         Assert.Equal(2, workout.Sections.Count);
+    }
+
+    [Fact]
+    public void Tracks_unsaved_changes_until_marked_saved()
+    {
+        var (form, _) = RenderNew();
+        Assert.False(form.Instance.IsDirty);
+
+        form.FindAll(".section-card")[1].QuerySelector(".add-items button")!.Click();
+        Assert.True(form.Instance.IsDirty);
+
+        form.Instance.MarkSaved();
+        Assert.False(form.Instance.IsDirty);
+    }
+
+    [Fact]
+    public void Cancel_link_only_when_requested()
+    {
+        var (form, _) = RenderNew();
+        Assert.Empty(form.FindAll(".footer-actions a"));
+
+        form.Render(p => p.Add(x => x.CancelHref, "/workouts/abc"));
+        Assert.Equal("/workouts/abc", form.Find(".footer-actions a").GetAttribute("href"));
     }
 }

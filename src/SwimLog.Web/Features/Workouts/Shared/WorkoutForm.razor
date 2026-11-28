@@ -1,4 +1,8 @@
 @* Full workout editor. Mutates Workout in place; the page decides what Save does. *@
+@using System.Text.Json
+@inject IJSRuntime JS
+
+<NavigationLock ConfirmExternalNavigation="@IsDirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
 
 <CascadingValue Value="_context" IsFixed="true">
     <div class="workout-form">
@@ -59,7 +63,13 @@
 
         <div class="form-footer">
             <span class="grand-total">Total <strong>@Workout.CalculateTotalDistance().ToString("N0")</strong> @_context.Unit</span>
-            <button type="button" class="btn primary" disabled="@Busy" @onclick="OnSubmit">@SubmitText</button>
+            <span class="footer-actions">
+                @if (CancelHref is not null)
+                {
+                    <a class="btn" href="@CancelHref">Cancel</a>
+                }
+                <button type="button" class="btn primary" disabled="@Busy" @onclick="OnSubmit">@SubmitText</button>
+            </span>
         </div>
     </div>
 </CascadingValue>
@@ -71,13 +81,34 @@
     [Parameter] public string SubmitText { get; set; } = "Save";
     [Parameter] public EventCallback OnSubmit { get; set; }
 
+    /// <summary>When set, shows a Cancel link to this URL.</summary>
+    [Parameter] public string? CancelHref { get; set; }
+
     private SetEditorContext _context = default!;
     private SectionType _newSectionType = SectionType.WarmUp;
+    private string _snapshot = "";
 
     protected override void OnParametersSet()
     {
         if (_context?.Workout != Workout)
+        {
             _context = new SetEditorContext(Workout, StateHasChanged);
+            _snapshot = Snapshot();
+        }
+    }
+
+    /// <summary>True when the workout differs from how it was loaded (or last saved).</summary>
+    public bool IsDirty => Snapshot() != _snapshot;
+
+    /// <summary>Call after a successful save so navigating away doesn't prompt.</summary>
+    public void MarkSaved() => _snapshot = Snapshot();
+
+    private string Snapshot() => JsonSerializer.Serialize(Workout, WorkoutJson.Options);
+
+    private async Task ConfirmLeaveAsync(LocationChangingContext context)
+    {
+        if (IsDirty && !await JS.InvokeAsync<bool>("confirm", "Leave without saving? Your changes will be lost."))
+            context.PreventNavigation();
     }
 
     private int? RpeValue

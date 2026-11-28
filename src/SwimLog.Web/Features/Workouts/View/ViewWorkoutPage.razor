@@ -1,5 +1,7 @@
 @page "/workouts/{Id:guid}"
+@using SwimLog.Web.Features.Workouts.Delete
 @inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Navigation
 
 @if (!_loaded)
 {
@@ -22,8 +24,21 @@ else
             <p class="eyebrow">@w.Date.ToString("dddd, MMMM d, yyyy")</p>
             <h1>@(w.Title ?? "Workout")</h1>
         </div>
-        <a class="btn" href="/">All workouts</a>
+        <div class="view-actions">
+            <a class="btn" href="/workouts/@w.Id/edit">Edit</a>
+            <a class="btn" href="/workouts/new?from=@w.Id" title="Start a new workout with these sets">Log again</a>
+            <button type="button" class="btn danger" @onclick="() => _confirmingDelete = true">Delete</button>
+        </div>
     </div>
+
+    @if (_confirmingDelete)
+    {
+        <div class="confirm card" role="alertdialog" aria-label="Confirm delete">
+            <span>Delete this workout? This can't be undone.</span>
+            <button type="button" class="btn danger solid" disabled="@_deleting" @onclick="DeleteAsync">Delete workout</button>
+            <button type="button" class="btn" @onclick="() => _confirmingDelete = false">Cancel</button>
+        </div>
+    }
 
     <dl class="stats card">
         <div><dt>Distance</dt><dd>@Labels.Distance(w.TotalDistance, w.Course)</dd></div>
@@ -69,11 +84,22 @@ else
 
     private Workout? _workout;
     private bool _loaded;
+    private bool _confirmingDelete;
+    private bool _deleting;
 
     protected override async Task OnParametersSetAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         _workout = await ViewWorkout.Handle(db, Id);
         _loaded = true;
+        _confirmingDelete = false;
+    }
+
+    private async Task DeleteAsync()
+    {
+        _deleting = true;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await DeleteWorkout.Handle(db, Id);
+        Navigation.NavigateTo("/");
     }
 }

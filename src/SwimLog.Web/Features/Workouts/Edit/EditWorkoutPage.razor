@@ -1,0 +1,65 @@
+@page "/workouts/{Id:guid}/edit"
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Navigation
+
+<PageTitle>Edit workout · SwimLog</PageTitle>
+
+@if (!_loaded)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_workout is null)
+{
+    <h1>Workout not found</h1>
+    <p><a href="/">Back to workouts</a></p>
+}
+else
+{
+    <h1>Edit workout</h1>
+    <WorkoutForm @ref="_form" Workout="_workout" Errors="_errors" Busy="_busy"
+                 SubmitText="Save changes" CancelHref="@($"/workouts/{Id}")" OnSubmit="SaveAsync" />
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private WorkoutForm? _form;
+    private Workout? _workout;
+    private IReadOnlyList<string> _errors = [];
+    private bool _loaded;
+    private bool _busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _workout = await EditWorkout.LoadAsync(db, Id);
+        _loaded = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var result = await EditWorkout.Handle(db, _workout!);
+            switch (result.Status)
+            {
+                case EditWorkout.Status.Saved:
+                    _form?.MarkSaved();
+                    Navigation.NavigateTo($"/workouts/{Id}");
+                    break;
+                case EditWorkout.Status.NotFound:
+                    _errors = ["This workout was deleted, so the changes can't be saved."];
+                    break;
+                default:
+                    _errors = result.Errors;
+                    break;
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}
