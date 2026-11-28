@@ -13,8 +13,9 @@
                 <div class="segment-bar" role="img" aria-label="@string.Join(", ", swim.Segments.Select(SetNotation.Describe))">
                     @foreach (var segment in swim.Segments)
                     {
+                        var label = SetNotation.Describe(segment);
                         <span class="seg effort-@segment.Effort.ToString().ToLowerInvariant()"
-                              style="flex-grow: @segment.Distance">@SetNotation.Describe(segment)</span>
+                              style="flex-grow: @segment.Distance" title="@label">@(LabelFits(segment, swim, label) ? label : null)</span>
                     }
                 </div>
             }
@@ -47,4 +48,11 @@
 
 @code {
     [Parameter, EditorRequired] public required SetItem Item { get; set; }
+
+    // The bar is at most 34rem (~544px) wide; a label is only printed when it fits its block
+    // with padding, never cropped. Hidden labels stay in the title and the bar's aria-label.
+    private const double BarPixels = 544, CharPixels = 7, PaddingPixels = 14;
+
+    private static bool LabelFits(Segment segment, SwimItem swim, string label) =>
+        swim.Distance > 0 && BarPixels * segment.Distance / swim.Distance >= label.Length * CharPixels + PaddingPixels;
 }
