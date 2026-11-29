@@ -31,18 +31,18 @@ public static class SampleWorkouts
         ],
     };
 
-    public static Workout Full()
+    /// <summary>Warm-up 400, pre-set 10x100, main set 3 rounds of broken 300s: 4,100 yd.</summary>
+    public static Workout Full() => new()
     {
-        var w = Workout.CreateNew(new DateOnly(2026, 11, 27), PoolCourse.SCY);
-        w.Title = "Broken 300s";
-        w.Rpe = 7;
-        w.Sections.Insert(0, new WorkoutSection
-        {
-            Type = SectionType.WarmUp,
-            Items = [new SwimItem { Distance = 400, Effort = Effort.Easy }],
-        });
-        w.Sections.Single(s => s.Type == SectionType.PreSet).Items.Add(TenByHundred());
-        w.Sections.Single(s => s.Type == SectionType.MainSet).Items.Add(ThreeRoundsOfBrokenThreeHundreds());
-        return w;
-    }
+        Date = new DateOnly(2026, 11, 27),
+        Course = PoolCourse.SCY,
+        Title = "Broken 300s",
+        Rpe = 7,
+        Sections =
+        [
+            new WorkoutSection { Type = SectionType.WarmUp, Items = [new SwimItem { Distance = 400, Effort = Effort.Easy }] },
+            new WorkoutSection { Type = SectionType.PreSet, Items = [TenByHundred()] },
+            new WorkoutSection { Type = SectionType.MainSet, Items = [ThreeRoundsOfBrokenThreeHundreds()] },
+        ],
+    };
 }

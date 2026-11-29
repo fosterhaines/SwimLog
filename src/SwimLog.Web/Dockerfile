@@ -4,7 +4,10 @@ WORKDIR /src
 COPY src/SwimLog.Web/SwimLog.Web.csproj src/SwimLog.Web/
 RUN dotnet restore src/SwimLog.Web/SwimLog.Web.csproj
 COPY src/SwimLog.Web/ src/SwimLog.Web/
-RUN dotnet publish src/SwimLog.Web/SwimLog.Web.csproj -c Release -o /app --no-restore
+# No --no-restore: the restore above only sees the .csproj, and the package that carries
+# _framework/blazor.web.js is only added once the SDK sees the .razor files. Without it the app
+# renders but nothing on a page responds (no Blazor script).
+RUN dotnet publish src/SwimLog.Web/SwimLog.Web.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app

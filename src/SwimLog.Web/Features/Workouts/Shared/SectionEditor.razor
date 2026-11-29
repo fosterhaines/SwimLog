@@ -42,13 +42,13 @@
 @code {
     /// <summary>Section types that can be added, removed and changed freely.</summary>
     public static readonly SectionType[] OptionalTypes =
-        Enum.GetValues<SectionType>().Where(t => t is not (SectionType.PreSet or SectionType.MainSet)).ToArray();
+        Enum.GetValues<SectionType>().Where(t => t != SectionType.MainSet).ToArray();
 
     [CascadingParameter] public required SetEditorContext Context { get; set; }
     [Parameter, EditorRequired] public required WorkoutSection Section { get; set; }
     [Parameter, EditorRequired] public required List<WorkoutSection> Sections { get; set; }
 
-    private bool IsRequired => Section.Type is SectionType.PreSet or SectionType.MainSet;
+    private bool IsRequired => Section.Type == SectionType.MainSet;
     private int Index => Sections.IndexOf(Section);
 
     private void Move(int offset)

@@ -343,6 +343,17 @@ select[class*="effort-"] { border-left: 6px solid var(--effort); }
 .extra-filters { display: contents; }
 .filters-toggle { display: none; }
 .filters-toggle.on { background: var(--accent-soft); border-color: var(--accent); }
+.import-source { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+.import-source p { margin: 0; }
+.import-source label.btn { position: relative; cursor: pointer; }
+.import-summary { margin-bottom: 0.7rem; font-size: 1rem; }
+.import-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.import-table th { text-align: left; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.4rem 0.6rem; }
+.import-table td { padding: 0.5rem 0.6rem; border-top: 1px solid var(--border); vertical-align: top; }
+.import-table .num { text-align: right; white-space: nowrap; }
+.import-table .date { white-space: nowrap; color: var(--muted); }
+.import-table .ok { color: var(--ok); font-weight: 600; }
+.import-table tr.status-alreadyhere td { opacity: 0.6; }
 .match-count { margin: -0.4rem 0 0.6rem; font-size: 0.88rem; }
 .visually-hidden {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

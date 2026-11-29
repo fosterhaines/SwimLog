@@ -2,7 +2,10 @@ using SwimLog.Web.Domain;
 
 namespace SwimLog.Web.Features.Workouts.Shared;
 
-/// <summary>Tidies form input before validation: trims text and turns blanks into nulls.</summary>
+/// <summary>
+/// Tidies form input before validation: trims text, turns blanks into nulls, and drops optional
+/// sections that were left empty (the main set stays, so an empty one is still reported).
+/// </summary>
 public static class WorkoutCleanup
 {
     public static void Normalize(Workout workout)
@@ -10,6 +13,7 @@ public static class WorkoutCleanup
         workout.Title = Clean(workout.Title);
         workout.Location = Clean(workout.Location);
         workout.Notes = Clean(workout.Notes);
+        workout.Sections.RemoveAll(s => s.Type != SectionType.MainSet && s.Items.Count == 0 && string.IsNullOrWhiteSpace(s.Name));
 
         foreach (var section in workout.Sections)
         {
