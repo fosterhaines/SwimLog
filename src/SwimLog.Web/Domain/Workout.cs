@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SwimLog.Web.Domain;
 
 public sealed class Workout
@@ -25,6 +27,10 @@ public sealed class Workout
     public int SchemaVersion { get; internal set; } = CurrentSchemaVersion;
     public DateTime CreatedUtc { get; internal set; }
     public DateTime UpdatedUtc { get; internal set; }
+
+    /// <summary>Text the workout list searches; see Features/Workouts/Shared/WorkoutSearchText.</summary>
+    [JsonIgnore]
+    public string SearchText { get; internal set; } = "";
 
     public int CalculateTotalDistance() => Sections.Sum(s => s.TotalDistance);
 

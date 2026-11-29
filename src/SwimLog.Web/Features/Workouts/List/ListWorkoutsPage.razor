@@ -1,5 +1,7 @@
 @page "/"
 @page "/workouts"
+@using System.Globalization
+@implements IDisposable
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Navigation
 
@@ -7,19 +9,62 @@
 
 <h1>Workouts</h1>
 
+<div class="list-filters" role="search">
+    <input type="search" class="search" aria-label="Search workouts" placeholder="Search sets, titles, notes, e.g. 10x100 @@1:30"
+           value="@_text" @oninput="OnSearchInputAsync" />
+    @* Phones show this toggle and fold the rest away; wider screens always show the filters. *@
+    <button type="button" class="btn filters-toggle @(_showFilters ? "on" : null)" aria-expanded="@(_showFilters ? "true" : "false")"
+            aria-controls="extra-filters" @onclick="() => _showFilters = !_showFilters">
+        Filters@(ExtraFilterCount > 0 ? $" ({ExtraFilterCount})" : "")
+    </button>
+    <div id="extra-filters" class="extra-filters @(_showFilters ? "open" : null)">
+    <label>From <input type="date" value="@Iso(_filter.From)" @onchange="e => Apply(_filter with { From = ParseDate(e.Value) })" /></label>
+    <label>To <input type="date" value="@Iso(_filter.To)" @onchange="e => Apply(_filter with { To = ParseDate(e.Value) })" /></label>
+    <label>Pool
+        <select value="@CourseKey(_filter.Course)" @onchange="e => Apply(_filter with { Course = ParseCourse(e.Value?.ToString()) })">
+            <option value="">Any</option>
+            @foreach (var course in Enum.GetValues<PoolCourse>())
+            {
+                <option value="@CourseKey(course)">@course</option>
+            }
+        </select>
+    </label>
+    <label>At least
+        <input type="number" class="min-distance" min="0" step="500" placeholder="0" value="@_filter.MinDistance"
+               @onchange="e => Apply(_filter with { MinDistance = ParseInt(e.Value) })" />
+    </label>
+    @if (!_filter.IsEmpty)
+    {
+        <button type="button" class="btn" @onclick="Clear">Clear</button>
+    }
+    </div>
+</div>
+
 @if (_rows is null)
 {
     <p class="muted">Loading…</p>
 }
-else if (_rows.Count == 0)
+else if (_rows.Count == 0 && _filter.IsEmpty)
 {
     <div class="card empty-state">
         <p>No workouts logged yet.</p>
         <a class="btn primary" href="/workouts/new">Log your first workout</a>
     </div>
 }
+else if (_rows.Count == 0)
+{
+    <div class="card empty-state">
+        <p>No workouts match.</p>
+        <button type="button" class="btn" @onclick="Clear">Clear filters</button>
+    </div>
+}
 else
 {
+    @if (_matchCount is { } count)
+    {
+        <p class="muted match-count" aria-live="polite">@(count == 1 ? "1 workout matches" : $"{count:N0} workouts match")</p>
+    }
+
     <table class="workout-table">
         <thead>
             <tr>
@@ -28,13 +73,14 @@ else
                 <th class="num">Distance</th>
                 <th class="num">Time</th>
                 <th class="num">RPE</th>
+                <th><span class="visually-hidden">Actions</span></th>
             </tr>
         </thead>
         <tbody>
             @foreach (var row in _rows)
             {
-                <tr @onclick="@(() => Open(row.Id))">
-                    <td class="date">@row.Date.ToString("ddd MMM d")</td>
+                <tr @key="row.Id" @onclick="@(() => Open(row.Id))">
+                    <td class="date">@row.Date.ToString(row.Date.Year == _today.Year ? "ddd MMM d" : "ddd MMM d, yyyy")</td>
                     <td>
                         <a href="/workouts/@row.Id">@(row.Title ?? "Workout")</a>
                         <div class="main-set" title="Main set">@row.MainSet</div>
@@ -42,6 +88,10 @@ else
                     <td class="num">@Labels.Distance(row.TotalDistance, row.Course)</td>
                     <td class="num">@TimeText.Format(row.Duration)</td>
                     <td class="num">@row.Rpe</td>
+                    <td class="row-actions">
+                        <a class="btn small" href="/workouts/new?from=@row.Id" @onclick:stopPropagation="true"
+                           aria-label="@($"Log again: {row.Title ?? "Workout"} on {row.Date:MMM d}")">Log again</a>
+                    </td>
                 </tr>
             }
         </tbody>
@@ -56,19 +106,105 @@ else
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? FromKey { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? ToKey { get; set; }
+    [SupplyParameterFromQuery(Name = "course")] public string? CourseParam { get; set; }
+    [SupplyParameterFromQuery(Name = "min")] public int? Min { get; set; }
+
     private const int PageSize = 25;
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(300);
+
+    private ListWorkouts.Filter _filter = new();
     private List<ListWorkouts.Row>? _rows;
     private bool _hasMore;
+    private int? _matchCount;
+    private int _version;   // drops results from a load that a newer filter has overtaken
+    private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
 
-    protected override Task OnInitializedAsync() => LoadMoreAsync();
+    // The search box keeps its own text while typing; the URL catches up after a pause.
+    private string _text = "";
+    private CancellationTokenSource? _typing;
 
-    private void Open(Guid id) => Navigation.NavigateTo($"/workouts/{id}");
+    private bool _showFilters;
+    private int ExtraFilterCount =>
+        new object?[] { _filter.From, _filter.To, _filter.Course, _filter.MinDistance }.Count(v => v is not null);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _filter = new ListWorkouts.Filter(Q, ParseDate(FromKey), ParseDate(ToKey), ParseCourse(CourseParam), Min is > 0 ? Min : null);
+        if (_typing is null) _text = Q ?? "";   // e.g. back button; never overwrite text being typed
+
+        var version = ++_version;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var page = await ListWorkouts.Handle(db, 0, PageSize, _filter);
+        if (version != _version) return;
+        (_rows, _hasMore, _matchCount) = (page.Rows.ToList(), page.HasMore, page.MatchCount);
+    }
 
     private async Task LoadMoreAsync()
     {
+        var version = _version;
         await using var db = await DbFactory.CreateDbContextAsync();
-        var page = await ListWorkouts.Handle(db, _rows?.Count ?? 0, PageSize);
+        var page = await ListWorkouts.Handle(db, _rows?.Count ?? 0, PageSize, _filter);
+        if (version != _version) return;
         (_rows ??= []).AddRange(page.Rows);
         _hasMore = page.HasMore;
     }
+
+    private async Task OnSearchInputAsync(ChangeEventArgs e)
+    {
+        _text = e.Value?.ToString() ?? "";
+        _typing?.Cancel();
+        var typing = _typing = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(SearchDelay, typing.Token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;   // a later keystroke took over
+        }
+        _typing = null;
+        Apply(_filter with { Text = _text });
+    }
+
+    private void Clear()
+    {
+        _typing?.Cancel();
+        _typing = null;
+        _text = "";
+        Apply(new ListWorkouts.Filter());
+    }
+
+    /// <summary>Puts the filter in the URL (replacing history, so Back leaves the page); the reload follows from there.</summary>
+    private void Apply(ListWorkouts.Filter filter) => Navigation.NavigateTo(Href(filter), replace: true);
+
+    internal static string Href(ListWorkouts.Filter f)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrWhiteSpace(f.Text)) query.Add("q=" + Uri.EscapeDataString(f.Text.Trim()));
+        if (f.From is { } from) query.Add("from=" + Iso(from));
+        if (f.To is { } to) query.Add("to=" + Iso(to));
+        if (f.Course is { } course) query.Add("course=" + CourseKey(course));
+        if (f.MinDistance is { } min) query.Add("min=" + min);
+        return query.Count == 0 ? "/" : "/?" + string.Join("&", query);
+    }
+
+    private void Open(Guid id) => Navigation.NavigateTo($"/workouts/{id}");
+
+    private static string? Iso(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static DateOnly? ParseDate(object? value) =>
+        DateOnly.TryParseExact(value?.ToString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+
+    private static string? CourseKey(PoolCourse? course) => course?.ToString().ToLowerInvariant();
+
+    private static PoolCourse? ParseCourse(string? key) =>
+        Enum.TryParse<PoolCourse>(key, ignoreCase: true, out var c) && Enum.IsDefined(c) ? c : null;
+
+    private static int? ParseInt(object? value) =>
+        int.TryParse(value?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : null;
+
+    public void Dispose() => _typing?.Cancel();
 }

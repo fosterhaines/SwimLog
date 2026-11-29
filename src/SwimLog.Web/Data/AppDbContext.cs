@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SwimLog.Web.Domain;
+using SwimLog.Web.Features.Workouts.Shared;
 
 namespace SwimLog.Web.Data;
 
@@ -20,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         workout.Property(w => w.Title).HasMaxLength(200);
         workout.Property(w => w.Location).HasMaxLength(200);
         workout.Property(w => w.Notes).HasMaxLength(4000);
+        workout.Property(w => w.SearchText).HasDefaultValue("");
 
         workout.Property(w => w.Duration)
             .HasColumnName("DurationSeconds")
@@ -61,9 +63,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 continue;
 
             var w = entry.Entity;
+            var onlySearchText = entry.State == EntityState.Modified
+                && entry.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == nameof(Workout.SearchText));
+
             w.TotalDistance = w.CalculateTotalDistance();
             w.SchemaVersion = Workout.CurrentSchemaVersion;
-            w.UpdatedUtc = now;
+            w.SearchText = WorkoutSearchText.For(w);
+            if (!onlySearchText)   // a search-text backfill isn't an edit
+                w.UpdatedUtc = now;
             if (entry.State == EntityState.Added)
                 w.CreatedUtc = now;
         }
