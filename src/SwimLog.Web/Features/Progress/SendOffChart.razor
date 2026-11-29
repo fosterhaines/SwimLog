@@ -1,0 +1,158 @@
+@* One series: the fastest send-off each day as dots joined by a 2px line, with a recessive range line
+   spanning every send-off used that day (ladders). Single series, so no legend: the page names it.
+   Drawn wide and compact like ColumnChart; each point links to its workout. *@
+@using System.Globalization
+@using SwimLog.Web.Features.Progress
+
+<figure class="sendoff-chart">
+    @Plot(Wide)
+    @Plot(Compact)
+
+    <details class="table-view">
+        <summary>Show as table</summary>
+        <table>
+            <thead><tr><th>Day</th><th class="num">Fastest</th><th>All send-offs</th><th class="num">Reps</th></tr></thead>
+            <tbody>
+                @foreach (var p in Series.Points.Reverse())
+                {
+                    <tr>
+                        <td><a href="/workouts/@p.WorkoutId">@p.Date.ToString("ddd MMM d, yyyy")</a></td>
+                        <td class="num">@T(p.Fastest)</td>
+                        <td>@string.Join(", ", p.SendOffs.Select(T))</td>
+                        <td class="num">@p.Reps</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </details>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public required GetSendOffs.Series Series { get; set; }
+
+    private sealed record Layout(string Name, double W, double H, double Left, double Right, double Top, double Bottom, int MaxXLabels)
+    {
+        public double PlotW => W - Left - Right;
+        public double PlotH => H - Top - Bottom;
+    }
+
+    private static readonly Layout Wide = new("wide", 1000, 260, 52, 24, 28, 30, 12);
+    private static readonly Layout Compact = new("compact", 400, 260, 40, 14, 28, 30, 5);
+
+    private int? _active;
+
+    private DateOnly FirstDate => Series.Points[0].Date;
+    private int SpanDays => Math.Max(1, Series.Points[^1].Date.DayNumber - FirstDate.DayNumber);
+
+    private double X(Layout l, DateOnly d)
+    {
+        var pad = l.PlotW * 0.04;
+        return l.Left + pad + (d.DayNumber - FirstDate.DayNumber) / (double)SpanDays * (l.PlotW - 2 * pad);
+    }
+
+    /// <summary>Seconds axis with round steps; lower values (faster) sit lower, as on any time axis.</summary>
+    private (double Lo, double Hi, double Step) Scale
+    {
+        get
+        {
+            var min = Series.Points.Min(p => p.Fastest.TotalSeconds);
+            var max = Series.Points.Max(p => p.Slowest.TotalSeconds);
+            var step = new[] { 5.0, 10, 15, 30, 60, 120 }.First(s => (Math.Ceiling(max / s) - Math.Floor(min / s)) <= 5);
+            var lo = Math.Floor(min / step) * step;
+            var hi = Math.Ceiling(max / step) * step;
+            if (hi - lo < step) hi = lo + step;
+            if (lo == min && lo >= step) lo -= step;   // keep the fastest dot off the bottom edge
+            if (hi == max) hi += step;                 // and room above the slowest for the label
+            return (lo, hi, step);
+        }
+    }
+
+    private double Y(Layout l, TimeSpan t)
+    {
+        var (lo, hi, _) = Scale;
+        return l.Top + l.PlotH - (t.TotalSeconds - lo) / (hi - lo) * l.PlotH;
+    }
+
+    private RenderFragment Plot(Layout l) => __builder =>
+    {
+        var (lo, hi, step) = Scale;
+        var best = Series.Best;
+        var points = Series.Points;
+        <div class="chart-plot @l.Name" @onpointerleave="() => _active = null">
+            <svg viewBox="0 0 @F(l.W) @F(l.H)" role="img" aria-label="@($"Fastest {Series.Key.Label} send-off by day, from {T(Series.First.Fastest)} on {Series.First.Date:MMM d} to {T(Series.Latest.Fastest)} on {Series.Latest.Date:MMM d}; best {T(best.Fastest)}")">
+                @for (var s = lo; s <= hi + 0.001; s += step)
+                {
+                    var y = Y(l, TimeSpan.FromSeconds(s));
+                    <line class="grid @(s == lo ? "baseline" : null)" x1="@F(l.Left)" x2="@F(l.W - l.Right)" y1="@F(y)" y2="@F(y)" />
+                    <g><text class="tick y" x="@F(l.Left - 8)" y="@F(y)">@T(TimeSpan.FromSeconds(s))</text></g>
+                }
+                @foreach (var (date, label) in MonthTicks(l))
+                {
+                    <g><text class="tick x" x="@F(X(l, date))" y="@F(l.H - 8)">@label</text></g>
+                }
+                @foreach (var p in points.Where(p => p.Slowest > p.Fastest))
+                {
+                    <line class="sendoff-range" x1="@F(X(l, p.Date))" x2="@F(X(l, p.Date))" y1="@F(Y(l, p.Fastest))" y2="@F(Y(l, p.Slowest))" />
+                }
+                <path class="sendoff-line" d="@string.Join(" ", points.Select((p, i) => $"{(i == 0 ? "M" : "L")}{F(X(l, p.Date))},{F(Y(l, p.Fastest))}"))" />
+                @for (var i = 0; i < points.Count; i++)
+                {
+                    var index = i;
+                    var p = points[i];
+                    var x = X(l, p.Date);
+                    var y = Y(l, p.Fastest);
+                    <circle class="sendoff-dot @(_active == index ? "active" : null)" cx="@F(x)" cy="@F(y)" r="5" />
+                    if (p == best)
+                    {
+                        <g><text class="cap-label" x="@F(x)" y="@F(y + 20)">best @T(p.Fastest)</text></g>
+                    }
+                    <a href="/workouts/@p.WorkoutId" aria-label="@($"{p.Date:ddd MMM d}: fastest {T(p.Fastest)}, {p.Reps} reps")"
+                       @onfocus="() => _active = index" @onblur="() => _active = null">
+                        <circle class="hit" cx="@F(x)" cy="@F(y)" r="16" @onpointerenter="() => _active = index" />
+                    </a>
+                }
+            </svg>
+            @if (_active is { } a && a < points.Count)
+            {
+                var p = points[a];
+                <div class="chart-tooltip" style="left: @F(X(l, p.Date) / l.W * 100)%; top: @F(Y(l, p.Slowest) / l.H * 100)%">
+                    <strong>@T(p.Fastest)</strong>
+                    <span>@p.Date.ToString("ddd MMM d, yyyy")</span>
+                    @if (p.SendOffs.Count > 1)
+                    {
+                        <span class="muted">used @string.Join(", ", p.SendOffs.Select(T))</span>
+                    }
+                    <span class="muted">@p.Reps @(p.Reps == 1 ? "rep" : "reps")</span>
+                </div>
+            }
+        </div>
+    };
+
+    /// <summary>
+    /// The first day ("Aug 13") so the axis has a starting point, then each month that begins in range
+    /// ("Sep"), skipping any label that would crowd the one before it.
+    /// </summary>
+    private IEnumerable<(DateOnly, string)> MonthTicks(Layout l)
+    {
+        var last = Series.Points[^1].Date;
+        var minGap = l.PlotW / (l.MaxXLabels + 1);
+        var candidates = new List<(DateOnly Date, string Label)> { (FirstDate, FirstDate.ToString("MMM d")) };
+        for (var m = new DateOnly(FirstDate.Year, FirstDate.Month, 1).AddMonths(1); m <= last; m = m.AddMonths(1))
+            candidates.Add((m, m.Month == 1 ? m.ToString("MMM yyyy") : m.ToString("MMM")));
+
+        double? previous = null;
+        foreach (var c in candidates)
+        {
+            var x = X(l, c.Date);
+            if (previous is { } p && x - p < minGap) continue;
+            previous = x;
+            yield return c;
+        }
+    }
+
+    /// <summary>Send-offs as swimmers write them: :50, 1:20, 2:15.</summary>
+    internal static string T(TimeSpan t) =>
+        t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes}:{t.Seconds:00}" : $":{t.Seconds:00}";
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

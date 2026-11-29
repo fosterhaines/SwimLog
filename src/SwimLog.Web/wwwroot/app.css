@@ -695,3 +695,29 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
     .calendar-plot.compact { display: block; }
     .goal-now .hero-value { font-size: 1.9rem; }
 }
+
+/* ---------- phase 13: send-off progress ---------- */
+.series-picker { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.series-picker select { font-size: 0.95rem; font-weight: 400; color: var(--text); min-width: 18rem; max-width: 100%; }
+.note-inline { margin: 0.3rem 0 0.4rem; font-size: 0.85rem; }
+.sendoff-chart { margin: 0.5rem 0 0; }
+.sendoff-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sendoff-chart .grid { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.sendoff-chart .grid.baseline { stroke: var(--axis); }
+.sendoff-chart .tick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sendoff-chart .tick.y { text-anchor: end; dominant-baseline: middle; }
+.sendoff-chart .tick.x { text-anchor: middle; }
+.sendoff-chart .cap-label { fill: var(--text); font-size: 12px; font-weight: 600; text-anchor: middle; }
+.sendoff-range { stroke: var(--axis); stroke-width: 2; stroke-linecap: round; }
+.sendoff-line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; }
+.sendoff-dot { fill: var(--series-1); stroke: var(--surface); stroke-width: 2; }
+.sendoff-dot.active { filter: brightness(1.25); }
+.sendoff-chart .hit { fill: transparent; }
+.sendoff-chart a:focus-visible { outline: none; }
+.sendoff-chart a:focus-visible .hit { fill: color-mix(in srgb, var(--series-1) 14%, transparent); }
+.sendoff-chart .chart-plot.compact { display: none; }
+@media (max-width: 640px) {
+    .sendoff-chart .chart-plot.wide { display: none; }
+    .sendoff-chart .chart-plot.compact { display: block; }
+    .series-picker, .series-picker select { width: 100%; min-width: 0; }
+}

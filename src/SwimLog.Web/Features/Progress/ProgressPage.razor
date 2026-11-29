@@ -1,0 +1,90 @@
+@page "/progress"
+@using SwimLog.Web.Features.Progress
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Navigation
+
+<PageTitle>Send-off progress · SwimLog</PageTitle>
+
+<p class="eyebrow"><a href="/stats">Stats</a></p>
+<h1>Send-off progress</h1>
+
+@if (_all is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_all.Count == 0)
+{
+    <div class="card empty-state">
+        <p>Nothing to compare yet.</p>
+        <p class="muted">Log the same kind of rep with a send-off (like <code>10x100 @@1:30</code>) on two different days, and it shows up here.</p>
+    </div>
+}
+else
+{
+    var s = _selected!;
+    var unit = s.Key.Course == PoolCourse.SCY ? "yd" : "m";
+    <div class="filter-row">
+        <label class="series-picker">Reps
+            <select value="@s.Key.Id" @onchange="Pick">
+                @foreach (var option in _all)
+                {
+                    <option value="@option.Key.Id">@option.Key.Label · @option.Points.Count @(option.Points.Count == 1 ? "day" : "days")</option>
+                }
+            </select>
+        </label>
+    </div>
+
+    <section class="card kpis">
+        <div class="tile">
+            <span class="kpi-label">Best</span>
+            <span class="tile-value">@SendOffChart.T(s.Best.Fastest)</span>
+            <a class="kpi-sub" href="/workouts/@s.Best.WorkoutId">@s.Best.Date.ToString("MMM d, yyyy")</a>
+        </div>
+        <div class="tile">
+            <span class="kpi-label">First logged</span>
+            <span class="tile-value">@SendOffChart.T(s.First.Fastest)</span>
+            <a class="kpi-sub" href="/workouts/@s.First.WorkoutId">@s.First.Date.ToString("MMM d, yyyy")</a>
+        </div>
+        <div class="tile">
+            <span class="kpi-label">Latest</span>
+            <span class="tile-value">@SendOffChart.T(s.Latest.Fastest)</span>
+            <a class="kpi-sub" href="/workouts/@s.Latest.WorkoutId">@s.Latest.Date.ToString("MMM d, yyyy")</a>
+        </div>
+        <div class="tile">
+            <span class="kpi-label">First to best</span>
+            <span class="tile-value">@Change(s.First.Fastest, s.Best.Fastest)</span>
+            <span class="kpi-sub">per @s.Key.Distance @unit</span>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Fastest send-off each day</h2>
+        <p class="muted note-inline">Lower is faster. The faint line spans every send-off used that day, as in a ladder. Select a dot to open the workout.</p>
+        <SendOffChart @key="s.Key.Id" Series="s" />
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "series")] public string? SeriesId { get; set; }
+
+    private IReadOnlyList<GetSendOffs.Series>? _all;
+    private GetSendOffs.Series? _selected;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_all is null)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            _all = await GetSendOffs.Handle(db, DateOnly.FromDateTime(DateTime.Now));
+        }
+        _selected = _all.FirstOrDefault(x => x.Key.Id == SeriesId) ?? _all.FirstOrDefault();
+    }
+
+    private void Pick(ChangeEventArgs e) => Navigation.NavigateTo($"/progress?series={Uri.EscapeDataString(e.Value?.ToString() ?? "")}", replace: true);
+
+    private static string Change(TimeSpan first, TimeSpan best)
+    {
+        var diff = first - best;
+        return diff <= TimeSpan.Zero ? "—" : "−" + SendOffChart.T(diff);
+    }
+}

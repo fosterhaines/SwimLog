@@ -60,6 +60,11 @@ your streak and the last 12 weeks; a **calendar** of the last 12 months shaded b
 day links to its workouts; and **records** (longest workout, biggest week and month). The goal is
 stored in the `Settings` table.
 
+**Send-off progress** (button on the Stats page, `/progress`) charts the fastest send-off you used each
+day for reps you repeat, so you can see intervals coming down. Reps are compared only with the same
+kind: same distance, activity, stroke, gear and pool length, on at least two days. A faint line spans
+every send-off used that day (ladders), and each dot opens its workout.
+
 ## Templates
 
 **Templates** (top bar) keeps sets you swim again and again. Make one from any workout with
