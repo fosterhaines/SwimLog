@@ -1,0 +1,126 @@
+@* This week against the weekly goal, the streak, and the last 12 weeks; also where the goal is set. *@
+@using System.Globalization
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<section class="card goal-card">
+    @if (_editing || Progress is null)
+    {
+        <h2>Weekly goal</h2>
+        @if (!_editing)
+        {
+            <p class="muted">Set a weekly goal to see this week's progress and how many weeks in a row you've hit it.</p>
+            <button type="button" class="btn" @onclick="StartEditing">Set a goal</button>
+        }
+        else
+        {
+            <div class="goal-form">
+                <label>Target
+                    <input type="number" min="1" step="@(_kind == "swims" ? 1 : 500)" @bind="_target" aria-label="Weekly target" />
+                </label>
+                <label>Per week
+                    <select @bind="_kind" aria-label="Goal unit">
+                        <option value="yd">yards</option>
+                        <option value="m">meters</option>
+                        <option value="swims">swims</option>
+                    </select>
+                </label>
+                <button type="button" class="btn primary" @onclick="SaveAsync">Save goal</button>
+                @if (Progress is not null)
+                {
+                    <button type="button" class="btn danger" @onclick="RemoveAsync">Remove goal</button>
+                }
+                <button type="button" class="btn" @onclick="() => _editing = false">Cancel</button>
+            </div>
+            @if (_error is not null) { <p class="validation-message">@_error</p> }
+        }
+    }
+    else
+    {
+        var p = Progress;
+        var unit = p.Goal.Kind == WeeklyGoal.GoalKind.Swims ? (p.Goal.Target == 1 ? "swim" : "swims") : WeeklyGoal.UnitText(p.Goal.Unit);
+        var pct = Math.Min(100, p.Progress * 100.0 / p.Goal.Target);
+        <div class="goal-head">
+            <h2>This week</h2>
+            <span class="muted">Goal: @p.Goal.Describe() · <button type="button" class="link" @onclick="StartEditing">change</button></span>
+        </div>
+        <div class="goal-now">
+            <span class="hero-value">@p.Progress.ToString("N0") <small>of @p.Goal.Target.ToString("N0") @unit</small></span>
+            <div class="goal-meter" role="progressbar" aria-label="This week's progress" aria-valuemin="0" aria-valuemax="@p.Goal.Target" aria-valuenow="@p.Progress">
+                <span style="width: @pct.ToString("0.#", CultureInfo.InvariantCulture)%"></span>
+            </div>
+            <span class="kpi-sub">@WeekSummary(p)</span>
+        </div>
+        <div class="goal-history">
+            <div>
+                <span class="kpi-label">Streak</span>
+                <span class="tile-value">@p.Streak <small>@(p.Streak == 1 ? "week" : "weeks")</small></span>
+            </div>
+            <div>
+                <span class="kpi-label">Last 12 weeks</span>
+                <span class="tile-value">@p.MetCount <small>of 12 met</small></span>
+            </div>
+            <ol class="week-strip" aria-label="Goal met, week by week">
+                @foreach (var w in p.Recent)
+                {
+                    var label = $"Week of {w.Start:MMM d}: {(p.Goal.Kind == WeeklyGoal.GoalKind.Swims ? $"{w.Swims} {(w.Swims == 1 ? "swim" : "swims")}" : $"{w.Distance:N0} {unit}")}, {(w.Met ? "met" : w.Start == p.ThisWeek.Start ? "in progress" : "missed")}";
+                    <li class="@(w.Met ? "met" : null) @(w.Start == p.ThisWeek.Start ? "current" : null)" title="@label"><span class="visually-hidden">@label</span></li>
+                }
+            </ol>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public GetConsistency.GoalProgress? Progress { get; set; }
+    [Parameter] public DateOnly Today { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _editing;
+    private int? _target;
+    private string _kind = "yd";
+    private string? _error;
+
+    private void StartEditing()
+    {
+        var goal = Progress?.Goal;
+        _target = goal?.Target ?? 6000;
+        _kind = goal is null ? "yd" : goal.Kind == WeeklyGoal.GoalKind.Swims ? "swims" : goal.Unit == GetStats.DistanceUnit.Meters ? "m" : "yd";
+        _error = null;
+        _editing = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        var goal = new WeeklyGoal(
+            _kind == "swims" ? WeeklyGoal.GoalKind.Swims : WeeklyGoal.GoalKind.Distance,
+            _target ?? 0,
+            _kind == "m" ? GetStats.DistanceUnit.Meters : GetStats.DistanceUnit.Yards);
+        if (!goal.IsValid)
+        {
+            _error = "Enter a target above zero.";
+            return;
+        }
+        await using (var db = await DbFactory.CreateDbContextAsync())
+            await WeeklyGoal.SaveAsync(db, goal);
+        _editing = false;
+        await OnChanged.InvokeAsync();
+    }
+
+    private async Task RemoveAsync()
+    {
+        await using (var db = await DbFactory.CreateDbContextAsync())
+            await WeeklyGoal.SaveAsync(db, null);
+        _editing = false;
+        await OnChanged.InvokeAsync();
+    }
+
+    private string WeekSummary(GetConsistency.GoalProgress p)
+    {
+        var swims = p.ThisWeek.Swims == 1 ? "1 swim" : $"{p.ThisWeek.Swims} swims";
+        if (p.ThisWeek.Met) return $"Goal met · {swims} so far";
+        var daysLeft = 6 - (Today.DayNumber - p.ThisWeek.Start.DayNumber);
+        var left = p.Goal.Target - p.Progress;
+        var leftText = p.Goal.Kind == WeeklyGoal.GoalKind.Swims ? $"{left} more {(left == 1 ? "swim" : "swims")}" : $"{left:N0} {WeeklyGoal.UnitText(p.Goal.Unit)} to go";
+        return $"{leftText} · {swims} so far · {(daysLeft == 0 ? "last day" : daysLeft == 1 ? "1 day left" : $"{daysLeft} days left")}";
+    }
+}

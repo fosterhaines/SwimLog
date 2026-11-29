@@ -1,0 +1,113 @@
+@* A year of days, one cell each, shaded by distance (one-hue ordinal ramp, validated light and dark).
+   Drawn twice like ColumnChart: a full year for wide screens, the last 26 weeks for phones. *@
+@using System.Globalization
+
+<figure class="calendar">
+    @Plot(GetConsistency.CalendarWeeks, "wide")
+    @Plot(26, "compact")
+
+    <figcaption class="calendar-legend">
+        <span class="swatch heat-0"></span> No swim
+        <span class="swatch heat-1"></span> Under @GetConsistency.LevelFloors[1].ToString("N0")
+        @for (var i = 1; i < GetConsistency.LevelFloors.Length; i++)
+        {
+            <span class="swatch heat-@(i + 1)"></span><span>@(GetConsistency.LevelFloors[i].ToString("N0"))+</span>
+        }
+        <span class="muted">@Unit</span>
+    </figcaption>
+
+    <details class="table-view">
+        <summary>Show as table</summary>
+        <table>
+            <thead><tr><th>Day</th><th class="num">Distance (@Unit)</th><th class="num">Workouts</th></tr></thead>
+            <tbody>
+                @foreach (var d in Days.Where(d => d.Workouts > 0).Reverse())
+                {
+                    <tr><td><a href="@Href(d.Date)">@d.Date.ToString("ddd MMM d, yyyy")</a></td><td class="num">@d.Distance.ToString("N0")</td><td class="num">@d.Workouts</td></tr>
+                }
+            </tbody>
+        </table>
+    </details>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<GetConsistency.Day> Days { get; set; }
+    [Parameter, EditorRequired] public required string Unit { get; set; }
+
+    private const double Cell = 11, Pitch = 14, Left = 28, Top = 16;
+    private GetConsistency.Day? _active;
+
+    private RenderFragment Plot(int weeks, string name) => __builder =>
+    {
+        var first = GetStats.StartOfWeek(Days[^1].Date).AddDays(-7 * (weeks - 1));
+        var shown = Days.Where(d => d.Date >= first).ToList();
+        var width = Left + weeks * Pitch;
+        var height = Top + 7 * Pitch;
+        <div class="calendar-plot @name" @onpointerleave="() => _active = null">
+            <svg viewBox="0 0 @F(width) @F(height)" role="img" aria-label="@($"Swims per day since {first:MMM d, yyyy}")">
+                @foreach (var (label, row) in new[] { ("Mon", 0), ("Wed", 2), ("Fri", 4) })
+                {
+                    <g><text class="tick y" x="@F(Left - 6)" y="@F(Top + row * Pitch + Cell / 2)">@label</text></g>
+                }
+                @foreach (var (col, month) in MonthLabels(first, weeks))
+                {
+                    <g><text class="tick x month" x="@F(Left + col * Pitch)" y="10">@month.ToString("MMM")</text></g>
+                }
+                @foreach (var day in shown)
+                {
+                    var offset = day.Date.DayNumber - first.DayNumber;
+                    var x = Left + offset / 7 * Pitch;
+                    var y = Top + offset % 7 * Pitch;
+                    if (day.Workouts == 0)
+                    {
+                        <rect class="day heat-0" x="@F(x)" y="@F(y)" width="@F(Cell)" height="@F(Cell)" rx="2" />
+                    }
+                    else
+                    {
+                        var d = day;
+                        <a href="@Href(day.Date)" aria-label="@Describe(day)" @onfocus="() => _active = d" @onblur="() => _active = null">
+                            <rect class="day heat-@day.Level @(_active == day ? "active" : null)" x="@F(x)" y="@F(y)" width="@F(Cell)" height="@F(Cell)" rx="2"
+                                  @onpointerenter="() => _active = d" />
+                        </a>
+                    }
+                }
+            </svg>
+            @if (_active is { } a && a.Date >= first)
+            {
+                var offset = a.Date.DayNumber - first.DayNumber;
+                var left = (Left + offset / 7 * Pitch + Cell / 2) / width * 100;
+                var top = (Top + offset % 7 * Pitch) / height * 100;
+                <div class="chart-tooltip" style="left: @F(left)%; top: @F(top)%">
+                    <strong>@a.Distance.ToString("N0") @Unit</strong>
+                    <span>@a.Date.ToString("ddd MMM d, yyyy")</span>
+                    @if (a.Workouts > 1) { <span class="muted">@a.Workouts workouts</span> }
+                </div>
+            }
+        </div>
+    };
+
+    /// <summary>
+    /// A label over the week where each month begins. The first column is labelled only when that
+    /// partial month has room (otherwise "Nov" sits over one week and pushes "Dec" out).
+    /// </summary>
+    internal static IEnumerable<(int Col, DateOnly Month)> MonthLabels(DateOnly first, int weeks)
+    {
+        var starts = Enumerable.Range(1, weeks - 1)
+            .Select(col => (Col: col, Sunday: first.AddDays(7 * col + 6)))
+            .Where(x => x.Sunday.Day <= 7)   // this week contains the 1st
+            .Select(x => (x.Col, Month: new DateOnly(x.Sunday.Year, x.Sunday.Month, 1)))
+            .Where(x => x.Col <= weeks - 2)  // room for the text before the right edge
+            .ToList();
+        if (starts.Count == 0 || starts[0].Col >= 3)
+            yield return (0, new DateOnly(first.Year, first.Month, 1));
+        foreach (var s in starts) yield return s;
+    }
+
+    private string Describe(GetConsistency.Day d) =>
+        $"{d.Date:ddd MMM d}: {d.Distance:N0} {Unit}{(d.Workouts > 1 ? $", {d.Workouts} workouts" : "")}";
+
+    /// <summary>The workout list filtered to that day.</summary>
+    private static string Href(DateOnly date) => $"/?from={date:yyyy-MM-dd}&to={date:yyyy-MM-dd}";
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

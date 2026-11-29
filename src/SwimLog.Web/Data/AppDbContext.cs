@@ -9,6 +9,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 {
     public DbSet<Workout> Workouts => Set<Workout>();
     public DbSet<WorkoutTemplate> Templates => Set<WorkoutTemplate>();
+    public DbSet<AppSetting> Settings => Set<AppSetting>();
 
     // A comparer is required so EF notices edits made inside the list.
     private static readonly ValueComparer<List<WorkoutSection>> SectionsComparer = new(
@@ -49,6 +50,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         template.Property(t => t.Sections)
             .HasColumnType("json")
             .HasConversion(v => WorkoutJson.Serialize(v), v => WorkoutJson.Deserialize(v), SectionsComparer);
+
+        var setting = modelBuilder.Entity<AppSetting>();
+        setting.ToTable("Settings");
+        setting.HasKey(s => s.Key);
+        setting.Property(s => s.Key).HasMaxLength(100);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

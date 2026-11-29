@@ -147,7 +147,7 @@ public static class GetStats
     };
 
     /// <summary>Weeks start on Monday.</summary>
-    private static DateOnly StartOfWeek(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+    public static DateOnly StartOfWeek(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
 
     private static DateOnly StartOfMonth(DateOnly date) => new(date.Year, date.Month, 1);
 

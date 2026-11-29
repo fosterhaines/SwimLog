@@ -6,6 +6,11 @@
 
 <h1>Stats</h1>
 
+@if (_consistency is { } goalData)
+{
+    <GoalCard Progress="goalData.Goal" Today="_today" OnChanged="LoadConsistencyAsync" />
+}
+
 <div class="filter-row">
     <nav class="segmented" aria-label="Period">
         @foreach (var (key, period, label, shortLabel) in Periods)
@@ -93,6 +98,44 @@ else
             </div>
         }
 
+        @if (_consistency is { } c)
+        {
+            <section class="card">
+                <h2>Last 12 months</h2>
+                <CalendarHeatmap Days="c.Days" Unit="@unit" />
+            </section>
+
+            @if (c.LongestWorkout is { } longest)
+            {
+                <section class="card">
+                    <h2>Records</h2>
+                    <div class="kpis records">
+                        <div class="tile">
+                            <span class="kpi-label">@longest.Label</span>
+                            <span class="tile-value">@longest.Distance.ToString("N0") <small>@unit</small></span>
+                            <a class="kpi-sub" href="/workouts/@longest.WorkoutId">@longest.From.ToString("ddd MMM d, yyyy")</a>
+                        </div>
+                        @if (c.BiggestWeek is { } week)
+                        {
+                            <div class="tile">
+                                <span class="kpi-label">@week.Label</span>
+                                <span class="tile-value">@week.Distance.ToString("N0") <small>@unit</small></span>
+                                <a class="kpi-sub" href="@RangeHref(week)">Week of @week.From.ToString("MMM d, yyyy")</a>
+                            </div>
+                        }
+                        @if (c.BiggestMonth is { } month)
+                        {
+                            <div class="tile">
+                                <span class="kpi-label">@month.Label</span>
+                                <span class="tile-value">@month.Distance.ToString("N0") <small>@unit</small></span>
+                                <a class="kpi-sub" href="@RangeHref(month)">@month.From.ToString("MMMM yyyy")</a>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        }
+
         <BackupStatusLine />
     </div>
 }
@@ -110,6 +153,19 @@ else
         ("all", GetStats.Period.AllTime, "All time", "All"),
     ];
 
+    private readonly DateOnly _today = DateOnly.FromDateTime(DateTime.Now);
+    private GetConsistency.Result? _consistency;
+
+    private async Task LoadConsistencyAsync()
+    {
+        if (_result is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _consistency = await GetConsistency.Handle(db, _today, _result.Unit);
+    }
+
+    /// <summary>The workout list filtered to a record's dates.</summary>
+    private static string RangeHref(GetConsistency.Record r) => $"/?from={r.From:yyyy-MM-dd}&to={r.To:yyyy-MM-dd}";
+
     private GetStats.Period _period;
     private GetStats.Result? _result;
     private bool _loading;
@@ -126,7 +182,8 @@ else
 
         _loading = true;   // keep the previous render, dimmed, while this loads
         await using var db = await DbFactory.CreateDbContextAsync();
-        _result = await GetStats.Handle(db, new GetStats.Query(_period, unit, DateOnly.FromDateTime(DateTime.Now)));
+        _result = await GetStats.Handle(db, new GetStats.Query(_period, unit, _today));
+        await LoadConsistencyAsync();
         _loading = false;
     }
 

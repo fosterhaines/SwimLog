@@ -52,6 +52,14 @@ Main set
 Only the main set is required. `{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
 The parser is `Features/Workouts/Shared/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
 
+## Stats
+
+The Stats page shows distance, time and breakdowns for a chosen period, plus things that don't depend
+on it: a **weekly goal** (a distance or a number of swims, Monday to Sunday) with this week's progress,
+your streak and the last 12 weeks; a **calendar** of the last 12 months shaded by distance, where each
+day links to its workouts; and **records** (longest workout, biggest week and month). The goal is
+stored in the `Settings` table.
+
 ## Templates
 
 **Templates** (top bar) keeps sets you swim again and again. Make one from any workout with
