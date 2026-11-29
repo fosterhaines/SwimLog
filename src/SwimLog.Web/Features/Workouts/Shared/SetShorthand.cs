@@ -101,7 +101,7 @@ public static partial class SetShorthand
         Flush();
 
         if (sections.Count == 0 && errors.Count == 0)
-            errors.Add(new Error(1, 1, "nothing to read yet. Start with a section heading, such as \"Pre-set\"."));
+            errors.Add(new Error(1, 1, "nothing to read yet. Start with a section heading, such as \"Warm-up\" or \"Main set\"."));
 
         return new Result(sections, errors.OrderBy(e => e.Line).ThenBy(e => e.Column).ToList());
     }
@@ -264,10 +264,10 @@ public static partial class SetShorthand
     private static readonly Dictionary<string, Effort> Efforts = new()
     {
         ["easy"] = Effort.Easy, ["ez"] = Effort.Easy, ["recovery"] = Effort.Easy,
-        ["moderate"] = Effort.Moderate, ["mod"] = Effort.Moderate,
+        ["moderate"] = Effort.Moderate, ["mod"] = Effort.Moderate, ["medium"] = Effort.Moderate,
         ["strong"] = Effort.Strong,
         ["threshold"] = Effort.Threshold, ["thresh"] = Effort.Threshold,
-        ["race"] = Effort.Race, ["race-pace"] = Effort.Race,
+        ["race"] = Effort.Race, ["race-pace"] = Effort.Race, ["fast"] = Effort.Race,
         ["sprint"] = Effort.Sprint, ["all-out"] = Effort.Sprint,
     };
 

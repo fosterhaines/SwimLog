@@ -58,7 +58,7 @@ public class EditCloneDeleteTests(SqlServerFixture fixture)
         Workout loaded;
         await using (var db = fixture.CreateContext())
             loaded = (await EditWorkout.LoadAsync(db, original.Id))!;
-        loaded.Sections.RemoveAll(s => s.Type == SectionType.PreSet);
+        loaded.Sections.RemoveAll(s => s.Type == SectionType.MainSet);
 
         await using (var db = fixture.CreateContext())
         {
@@ -70,7 +70,7 @@ public class EditCloneDeleteTests(SqlServerFixture fixture)
         await using (var db = fixture.CreateContext())
         {
             var saved = await db.Workouts.AsNoTracking().SingleAsync(w => w.Id == original.Id);
-            Assert.Contains(saved.Sections, s => s.Type == SectionType.PreSet);
+            Assert.Contains(saved.Sections, s => s.Type == SectionType.MainSet);
         }
     }
 

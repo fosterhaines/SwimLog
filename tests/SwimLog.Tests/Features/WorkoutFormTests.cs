@@ -64,16 +64,20 @@ public class WorkoutFormTests : BunitContext
     }
 
     [Fact]
-    public void Required_sections_cannot_be_removed_but_added_ones_can()
+    public void Only_the_main_set_cannot_be_removed()
     {
         var (form, workout) = RenderNew();
-        Assert.Empty(form.FindAll(".section-card button[title='Remove section']"));
+        Assert.Equal([SectionType.WarmUp, SectionType.MainSet], workout.Sections.Select(s => s.Type));
+        Assert.Single(form.FindAll(".section-card button[title='Remove section']"));   // the warm-up's
 
-        form.Find(".add-section button").Click();   // default: warm-up
+        form.Find(".add-section select").Change(nameof(SectionType.PreSet));
+        form.Find(".add-section button").Click();
         Assert.Equal([SectionType.WarmUp, SectionType.PreSet, SectionType.MainSet], workout.Sections.Select(s => s.Type));
 
-        form.Find("button[title='Remove section']").Click();
-        Assert.Equal(2, workout.Sections.Count);
+        form.FindAll("button[title='Remove section']")[1].Click();   // the pre-set
+        form.FindAll("button[title='Remove section']")[0].Click();   // the warm-up
+        Assert.Equal([SectionType.MainSet], workout.Sections.Select(s => s.Type));
+        Assert.Empty(form.FindAll(".section-card button[title='Remove section']"));
     }
 
     [Fact]

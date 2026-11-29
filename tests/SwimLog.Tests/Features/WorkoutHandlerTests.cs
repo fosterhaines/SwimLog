@@ -35,14 +35,13 @@ public class WorkoutHandlerTests(SqlServerFixture fixture)
     [Fact]
     public async Task Log_rejects_an_invalid_workout_without_saving()
     {
-        var workout = Workout.CreateNew(new DateOnly(2026, 1, 1), PoolCourse.SCM);   // no sets in either section
+        var workout = Workout.CreateNew(new DateOnly(2026, 1, 1), PoolCourse.SCM);   // empty warm-up and main set
 
         await using var db = fixture.CreateContext();
         var result = await LogWorkout.Handle(db, workout);
 
         Assert.False(result.Succeeded);
-        Assert.Contains("Pre-set: add at least one set.", result.Errors);
-        Assert.Contains("Main set: add at least one set.", result.Errors);
+        Assert.Equal(["Main set: add at least one set."], result.Errors);   // the empty warm-up is simply dropped
         Assert.False(await db.Workouts.AnyAsync(w => w.Id == workout.Id));
     }
 
@@ -92,6 +91,6 @@ public class WorkoutHandlerTests(SqlServerFixture fixture)
         var draft = await LogWorkout.NewDraftAsync(db, new DateOnly(2099, 1, 2));
 
         Assert.Equal(PoolCourse.LCM, draft.Course);
-        Assert.Equal([SectionType.PreSet, SectionType.MainSet], draft.Sections.Select(s => s.Type));
+        Assert.Equal([SectionType.WarmUp, SectionType.MainSet], draft.Sections.Select(s => s.Type));
     }
 }

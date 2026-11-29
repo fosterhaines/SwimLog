@@ -93,7 +93,7 @@
                         <dt>Headings</dt><dd>Warm-up, Pre-set, Drill, Kick, Pull, Main set, Cool-down, Other: <em>name</em></dd>
                         <dt>Activity</dt><dd>swim kick pull drill</dd>
                         <dt>Stroke</dt><dd>free back breast fly IM choice</dd>
-                        <dt>Effort</dt><dd>easy moderate strong threshold race sprint</dd>
+                        <dt>Effort</dt><dd>easy (recovery) moderate (medium) strong threshold race (fast) sprint</dd>
                         <dt>Pattern</dt><dd>descend build negative split odds/evens</dd>
                         <dt>Gear</dt><dd>w/ fins, paddles, pull buoy, snorkel, kickboard, band</dd>
                         <dt>Groups</dt><dd><code>3x{ … }</code> repeats everything inside; separate sets with new lines or <code>;</code></dd>
@@ -307,7 +307,7 @@
         _parsed = SetShorthand.Parse(_text);
         _textBlocked = _textBlocked && !_parsed.Succeeded;
 
-        // Domain rules (one pre-set, segment sums…) are shown as hints; saving enforces them.
+        // Domain rules (one main set, segment sums…) are shown as hints; saving enforces them.
         _ruleWarnings = _parsed.Succeeded
             ? WorkoutRules.Validate(new Workout { Sections = _parsed.Sections })
             : [];

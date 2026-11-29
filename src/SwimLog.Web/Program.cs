@@ -29,6 +29,7 @@ var app = builder.Build();
 await using (var db = await app.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
 {
     await db.Database.MigrateAsync();
+    await WorkoutSchema.EnsureReadableAsync(db);
     await WorkoutSearchText.BackfillAsync(db);
 }
 

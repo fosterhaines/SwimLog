@@ -487,3 +487,6 @@ $RECYCLE.BIN/
 .env
 backups/*
 !backups/.gitkeep
+
+# Transcribed workout history for /import (personal data; lives in the database once imported)
+imports/

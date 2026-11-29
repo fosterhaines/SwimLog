@@ -107,10 +107,10 @@ public class WorkoutFormTextModeTests : BunitContext
     {
         var (form, _, _) = RenderForm();
         ClickText(form);
-        form.Find("textarea.shorthand").Input("Main set\n10x100");
+        form.Find("textarea.shorthand").Input("Warm-up\n400 easy");
 
         Assert.NotNull(form.Find(".text-status .ok"));
-        Assert.Contains("exactly one pre-set", form.Find(".rule-warning").TextContent);
+        Assert.Contains("exactly one main set", form.Find(".rule-warning").TextContent);
     }
 
     [Fact]

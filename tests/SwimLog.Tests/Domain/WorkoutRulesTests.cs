@@ -21,7 +21,15 @@ public class WorkoutRulesTests
     {
         var w = SampleWorkouts.Full();
         w.Sections.Add(new WorkoutSection { Type = SectionType.PreSet, Items = [SampleWorkouts.TenByHundred()] });
-        Assert.Contains(WorkoutRules.Validate(w), e => e.Contains("exactly one pre-set"));
+        Assert.Contains(WorkoutRules.Validate(w), e => e.Contains("only one pre-set"));
+    }
+
+    [Fact]
+    public void Pre_set_is_optional()
+    {
+        var w = SampleWorkouts.Full();
+        w.Sections.RemoveAll(s => s.Type == SectionType.PreSet);
+        Assert.Empty(WorkoutRules.Validate(w));
     }
 
     [Fact]

@@ -49,8 +49,27 @@ Main set
 3x{3x300 @4:30 [150 easy / 100 strong / 50 race]} 1:00 rest "Round 3 all out"
 ```
 
-`{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
+Only the main set is required. `{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
 The parser is `Features/Workouts/Shared/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
+
+## Importing workouts
+
+`/import` (linked at the bottom of the Stats page) takes a SwimLog export (`.json`) or a text file of
+workouts in the typed format, each starting with a header line; `>` lines become the workout's notes:
+
+```
+=== 2026-09-16 · SCY · Challenge 50s ===
+> challenge was :50
+Warm-up
+3x{3x50 kick build; 150 build}
+
+Main set
+2x{50 @:50; 2x50 @:55; 3x50 @1:00; 4x50 @1:05; 5x50 @1:10}
+```
+
+It shows a preview first and saves nothing until you confirm. Workouts already in the app are skipped
+(by Id for exports; by date and identical sets for text), so importing the same file twice is safe.
+Transcribed history lives in `imports/` (git-ignored).
 
 ## Finding past workouts
 

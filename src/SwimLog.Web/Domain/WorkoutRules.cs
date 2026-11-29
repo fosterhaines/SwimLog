@@ -13,8 +13,10 @@ public static class WorkoutRules
         if (workout.Duration is { } d && d <= TimeSpan.Zero)
             errors.Add("Duration must be positive.");
 
-        RequireExactlyOne(workout, SectionType.PreSet, "pre-set", errors);
-        RequireExactlyOne(workout, SectionType.MainSet, "main set", errors);
+        if (workout.Sections.Count(s => s.Type == SectionType.MainSet) is var mains and not 1)
+            errors.Add($"A workout must have exactly one main set (found {mains}).");
+        if (workout.Sections.Count(s => s.Type == SectionType.PreSet) is var pres and > 1)
+            errors.Add($"A workout can have only one pre-set (found {pres}).");
 
         for (var s = 0; s < workout.Sections.Count; s++)
         {
@@ -32,13 +34,6 @@ public static class WorkoutRules
         }
 
         return errors;
-    }
-
-    private static void RequireExactlyOne(Workout w, SectionType type, string name, List<string> errors)
-    {
-        var count = w.Sections.Count(s => s.Type == type);
-        if (count != 1)
-            errors.Add($"A workout must have exactly one {name} (found {count}).");
     }
 
     private static void ValidateItem(SetItem item, string path, List<string> errors)

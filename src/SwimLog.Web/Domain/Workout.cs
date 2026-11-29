@@ -34,14 +34,14 @@ public sealed class Workout
 
     public int CalculateTotalDistance() => Sections.Sum(s => s.TotalDistance);
 
-    /// <summary>A new workout with the two required sections already in place.</summary>
+    /// <summary>A new workout with a warm-up and the required main set; an unused warm-up is dropped on save.</summary>
     public static Workout CreateNew(DateOnly date, PoolCourse course) => new()
     {
         Date = date,
         Course = course,
         Sections =
         [
-            new WorkoutSection { Type = SectionType.PreSet },
+            new WorkoutSection { Type = SectionType.WarmUp },
             new WorkoutSection { Type = SectionType.MainSet },
         ],
     };
