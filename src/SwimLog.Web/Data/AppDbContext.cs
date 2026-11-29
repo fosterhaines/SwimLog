@@ -8,6 +8,13 @@ namespace SwimLog.Web.Data;
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<Workout> Workouts => Set<Workout>();
+    public DbSet<WorkoutTemplate> Templates => Set<WorkoutTemplate>();
+
+    // A comparer is required so EF notices edits made inside the list.
+    private static readonly ValueComparer<List<WorkoutSection>> SectionsComparer = new(
+        (a, b) => WorkoutJson.Serialize(a!) == WorkoutJson.Serialize(b!),
+        v => WorkoutJson.Serialize(v).GetHashCode(),
+        v => WorkoutJson.Deserialize(WorkoutJson.Serialize(v)));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -30,16 +37,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 v => v.HasValue ? TimeSpan.FromSeconds(v.Value) : null);
 
         // The whole section/set tree lives in one native SQL Server 2025 json column.
-        // A comparer is required so EF notices edits made inside the list.
         workout.Property(w => w.Sections)
             .HasColumnType("json")
-            .HasConversion(
-                v => WorkoutJson.Serialize(v),
-                v => WorkoutJson.Deserialize(v),
-                new ValueComparer<List<WorkoutSection>>(
-                    (a, b) => WorkoutJson.Serialize(a!) == WorkoutJson.Serialize(b!),
-                    v => WorkoutJson.Serialize(v).GetHashCode(),
-                    v => WorkoutJson.Deserialize(WorkoutJson.Serialize(v))));
+            .HasConversion(v => WorkoutJson.Serialize(v), v => WorkoutJson.Deserialize(v), SectionsComparer);
+
+        var template = modelBuilder.Entity<WorkoutTemplate>();
+        template.ToTable("Templates");
+        template.HasKey(t => t.Id);
+        template.Property(t => t.Name).HasMaxLength(200);
+        template.Property(t => t.Notes).HasMaxLength(4000);
+        template.Property(t => t.Sections)
+            .HasColumnType("json")
+            .HasConversion(v => WorkoutJson.Serialize(v), v => WorkoutJson.Deserialize(v), SectionsComparer);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -73,6 +82,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 w.UpdatedUtc = now;
             if (entry.State == EntityState.Added)
                 w.CreatedUtc = now;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<WorkoutTemplate>())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+                continue;
+            entry.Entity.UpdatedUtc = now;
+            if (entry.State == EntityState.Added)
+                entry.Entity.CreatedUtc = now;
         }
     }
 }

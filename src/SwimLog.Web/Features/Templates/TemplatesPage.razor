@@ -1,0 +1,78 @@
+@page "/templates"
+@using SwimLog.Web.Features.Templates
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>Templates · SwimLog</PageTitle>
+
+<div class="view-header">
+    <h1>Templates</h1>
+    <a class="btn primary" href="/templates/new">+ New template</a>
+</div>
+
+@if (_rows is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_rows.Count == 0)
+{
+    <div class="card empty-state">
+        <p>No templates yet.</p>
+        <p class="muted">Open any workout and choose <strong>Save as template</strong>, or write one from scratch.</p>
+    </div>
+}
+else
+{
+    <ul class="template-list">
+        @foreach (var t in _rows)
+        {
+            <li class="card template-card" @key="t.Id">
+                <div class="template-head">
+                    <h2>@t.Name</h2>
+                    <span class="section-total">@t.Distance.ToString("N0")</span>
+                </div>
+                <div class="main-set" title="Main set">@t.MainSet</div>
+                @if (t.Notes is { } notes)
+                {
+                    <p class="muted template-notes">@notes</p>
+                }
+                @if (_confirming == t.Id)
+                {
+                    <div class="confirm" role="alertdialog" aria-label="Confirm delete">
+                        <span>Delete “@t.Name”? Workouts started from it stay as they are.</span>
+                        <button type="button" class="btn danger solid" @onclick="() => DeleteAsync(t.Id)">Delete</button>
+                        <button type="button" class="btn" @onclick="() => _confirming = null">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="view-actions">
+                        <a class="btn primary" href="/workouts/new?template=@t.Id">Use</a>
+                        <a class="btn" href="/templates/@t.Id/edit">Edit</a>
+                        <button type="button" class="btn danger" @onclick="() => _confirming = t.Id">Delete</button>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<ListTemplates.Row>? _rows;
+    private Guid? _confirming;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _rows = await ListTemplates.Handle(db);
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        await using (var db = await DbFactory.CreateDbContextAsync())
+            await DeleteTemplate.Handle(db, id);
+        _confirming = null;
+        await LoadAsync();
+    }
+}

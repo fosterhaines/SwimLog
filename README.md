@@ -52,6 +52,13 @@ Main set
 Only the main set is required. `{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
 The parser is `Features/Workouts/Shared/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
 
+## Templates
+
+**Templates** (top bar) keeps sets you swim again and again. Make one from any workout with
+**Save as template** (you can trim it before saving), or write one in the text format. On the Log page,
+**Start from a template** fills in its sets, names the workout after it and copies its notes; the pool is
+the one you used last. Templates never appear in the workout list or stats.
+
 ## Importing workouts
 
 `/import` (linked at the bottom of the Stats page) takes a SwimLog export (`.json`) or a text file of

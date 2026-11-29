@@ -1,0 +1,117 @@
+@page "/templates/new"
+@page "/templates/{Id:guid}/edit"
+@using SwimLog.Web.Features.Templates
+@using SwimLog.Web.Features.Workouts.View
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Navigation
+
+<PageTitle>@(Id is null ? "New template" : "Edit template") · SwimLog</PageTitle>
+
+<h1>@(Id is null ? "New template" : "Edit template")</h1>
+
+@if (!_loaded)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_notFound)
+{
+    <p>That template no longer exists. <a href="/templates">Back to templates</a></p>
+}
+else
+{
+    @if (_fromWorkout is { } source)
+    {
+        <p class="notice">Sets from <a href="/workouts/@source.Id">@(source.Title ?? "Workout") on @source.Date.ToString("MMM d")</a>. Trim or change anything before saving.</p>
+    }
+
+    <div class="card header-fields">
+        <label class="grow">Name
+            <input type="text" placeholder="e.g. Monday sprint ladder" @bind="_name" />
+        </label>
+        <label class="full">Notes
+            <input type="text" placeholder="Copied into the workout, e.g. as many rounds as possible" @bind="_notes" />
+        </label>
+    </div>
+
+    <div class="card text-entry">
+        <textarea class="shorthand" rows="@Math.Clamp(_text.Count(c => c == '\n') + 3, 10, 30)" spellcheck="false" aria-label="Template sets as text"
+                  @bind="_text" @bind:event="oninput" @bind:after="Reparse"></textarea>
+        <div class="text-status" aria-live="polite">
+            @if (_parsed is { Succeeded: false } failed)
+            {
+                <ul class="parse-errors">
+                    @foreach (var e in failed.Errors.Take(6)) { <li><span class="where">Line @e.Line, col @e.Column</span> @e.Message</li> }
+                </ul>
+            }
+            else if (_parsed is not null)
+            {
+                <span class="ok">✓ @_parsed.Sections.Count @(_parsed.Sections.Count == 1 ? "section" : "sections") · @_parsed.Sections.Sum(s => s.TotalDistance).ToString("N0")</span>
+            }
+        </div>
+    </div>
+
+    @if (_errors.Count > 0)
+    {
+        <div class="errors" role="alert">
+            <strong>Fix these before saving:</strong>
+            <ul>@foreach (var e in _errors) { <li>@e</li> }</ul>
+        </div>
+    }
+
+    <div class="form-footer">
+        <span class="muted">Same text format as a workout; only the main set is required.</span>
+        <span class="footer-actions">
+            <a class="btn" href="/templates">Cancel</a>
+            <button type="button" class="btn primary" disabled="@_busy" @onclick="SaveAsync">Save template</button>
+        </span>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    /// <summary>"Save as template" from a workout: start with its title and sets.</summary>
+    [SupplyParameterFromQuery(Name = "from")] public Guid? From { get; set; }
+
+    private bool _loaded, _notFound, _busy;
+    private string? _name, _notes;
+    private string _text = "Warm-up\n\nMain set\n";
+    private Workout? _fromWorkout;
+    private SetShorthand.Result? _parsed;
+    private IReadOnlyList<string> _errors = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (Id is { } id)
+        {
+            var template = await db.Templates.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id);
+            _notFound = template is null;
+            if (template is not null)
+                (_name, _notes, _text) = (template.Name, template.Notes, SetShorthand.Format(template.Sections));
+        }
+        else if (From is { } workoutId && await ViewWorkout.Handle(db, workoutId) is { } workout)
+        {
+            _fromWorkout = workout;
+            (_name, _text) = (workout.Title, SetShorthand.Format(workout.Sections));
+        }
+        Reparse();
+        _loaded = true;
+    }
+
+    private void Reparse() => _parsed = SetShorthand.Parse(_text);
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var result = await SaveTemplate.Handle(db, Id, _name, _notes, _text);
+            if (result.Status == SaveTemplate.Status.NotFound) _notFound = true;
+            else if (result.Succeeded) Navigation.NavigateTo("/templates");
+            else _errors = result.Errors;
+        }
+        finally { _busy = false; }
+    }
+}
