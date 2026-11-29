@@ -30,6 +30,7 @@ public class BackupDatabaseTests(SqlServerFixture fixture)
             name = await BackupDatabase.Handle(db, options, new DateTime(2026, 11, 28, 9, 30, 0));
         }
         Assert.Equal("SwimLog_20261128_093000.bak", name);
+        Assert.True(File.Exists(Path.Combine(localDir, "SwimLog_20261128_093000.bak.verified")));   // passed RESTORE VERIFYONLY
 
         await using (var master = fixture.CreateContext("master"))
         {
@@ -49,7 +50,27 @@ public class BackupDatabaseTests(SqlServerFixture fixture)
             Assert.Equal(WorkoutJson.Serialize(workout.Sections), WorkoutJson.Serialize(loaded.Sections));
         }
 
-        Directory.Delete(localDir);
+        Directory.Delete(localDir, recursive: true);
+    }
+
+    [Fact]
+    public async Task A_missing_or_damaged_backup_fails_verification_and_gets_no_marker()
+    {
+        var localDir = Directory.CreateTempSubdirectory().FullName;
+        var options = new BackupOptions { Directory = localDir, ServerDirectory = "/var/opt/mssql/data" };
+        try
+        {
+            await using var db = fixture.CreateContext();
+            Assert.False(await BackupDatabase.VerifyAsync(db, options, "SwimLog_20990101_000000.bak"));
+
+            // Not a backup at all: one of the database's own data files.
+            Assert.False(await BackupDatabase.VerifyAsync(db, options, "master.mdf"));
+            Assert.Empty(Directory.EnumerateFiles(localDir));
+        }
+        finally
+        {
+            Directory.Delete(localDir, recursive: true);
+        }
     }
 
     [Fact]

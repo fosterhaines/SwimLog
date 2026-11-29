@@ -46,10 +46,21 @@ public sealed class BackupWorker(
         try
         {
             var newest = BackupFiles.List(o.Directory).FirstOrDefault();
-            if (!BackupFiles.IsDue(newest, TimeSpan.FromDays(o.IntervalDays), DateTime.Now))
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+
+            // Backups from backup.sh, or from before verification existed, get checked on the next pass.
+            if (newest is not null && !BackupFiles.IsVerified(o.Directory, newest))
+            {
+                if (await BackupDatabase.VerifyAsync(db, o, newest.Name, ct))
+                    logger.LogInformation("Backup {Name} verified.", newest.Name);
+                else
+                    logger.LogError("Backup {Name} failed RESTORE VERIFYONLY; taking a new one.", newest.Name);
+            }
+
+            var verified = newest is not null && BackupFiles.IsVerified(o.Directory, newest);
+            if (verified && !BackupFiles.IsDue(newest, TimeSpan.FromDays(o.IntervalDays), DateTime.Now))
                 return;
 
-            await using var db = await dbFactory.CreateDbContextAsync(ct);
             var name = await BackupDatabase.Handle(db, o, DateTime.Now, ct);
             logger.LogInformation("Backup written to {Name}.", name);
         }

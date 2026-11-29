@@ -9,10 +9,10 @@ services:
       MSSQL_SA_PASSWORD: ${SA_PASSWORD:?Set SA_PASSWORD in .env}
       MSSQL_PID: Developer
     ports:
-      - "14333:1433"               # connect from SSMS / Azure Data Studio on localhost,14333
+      - "${SQL_PORT:-14333}:1433"  # connect from SSMS / Azure Data Studio on localhost,14333
     volumes:
       - sqldata:/var/opt/mssql
-      - ./backups:/var/opt/mssql/backup
+      - ${BACKUP_DIR:-./backups}:/var/opt/mssql/backup
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
       interval: 10s
@@ -29,9 +29,9 @@ services:
       TZ: America/Denver           # so "today" matches your Mac, not UTC
       ConnectionStrings__Default: "Server=db;Database=SwimLog;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
     volumes:
-      - ./backups:/backups         # same folder SQL Server writes to; the app checks ages and prunes old files
+      - ${BACKUP_DIR:-./backups}:/backups   # same folder SQL Server writes to; the app checks ages and prunes old files
     ports:
-      - "8085:8080"                # http://localhost:8085 (5000 = AirPlay, 8080 = another local app)
+      - "${WEB_PORT:-8085}:8080"   # http://localhost:8085 (5000 = AirPlay, 8080 = another local app)
     depends_on:
       db:
         condition: service_healthy

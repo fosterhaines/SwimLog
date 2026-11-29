@@ -15,6 +15,12 @@ public static class BackupFiles
     private const string Extension = ".bak";
     private const string StampFormat = "yyyyMMdd_HHmmss";
 
+    /// <summary>Written next to a backup once SQL Server has checked it can be restored (RESTORE VERIFYONLY).</summary>
+    public static string MarkerName(string backupName) => backupName + ".verified";
+
+    public static bool IsVerified(string directory, BackupFile file) =>
+        File.Exists(Path.Combine(directory, MarkerName(file.Name)));
+
     public static string FileName(DateTime taken) =>
         Prefix + taken.ToString(StampFormat, CultureInfo.InvariantCulture) + Extension;
 

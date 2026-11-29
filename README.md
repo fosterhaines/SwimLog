@@ -107,11 +107,13 @@ existed are filled in at startup).
 
 The app backs up the database on its own: once a day it checks `backups/`, and when the newest
 `SwimLog_<timestamp>.bak` is 21 days old or more it takes a new one, then keeps only the 3 newest.
+Every backup is checked with `RESTORE VERIFYONLY ... WITH CHECKSUM`; a pass leaves a `.verified` file
+beside it (the Stats page says "verified"), and a backup that fails the check is removed and retried.
 A backup missed while the Mac was off happens at the next check. The last and next backup dates are
 shown at the bottom of the Stats page. Settings are in the `Backup` config section (`IntervalDays`, `Keep`).
 
 ```bash
-./backup.sh                                     # back up now (e.g. before a risky change)
+./backup.sh                                     # back up now (e.g. before a risky change); verifies, keeps 3
 ./restore.sh --verify SwimLog_<timestamp>.bak   # restore into a scratch database and compare counts
 ./restore.sh SwimLog_<timestamp>.bak            # replace the live data (asks first, backs up current data)
 ```
@@ -123,6 +125,7 @@ a readable copy that doesn't need SQL Server.
 
 ```bash
 dotnet test                 # domain tests + SQL Server tests (Testcontainers, needs Docker)
+./smoke.sh                  # build the image, run it as a throwaway copy, drive it in headless Chrome
 dotnet ef migrations add <Name> -p src/SwimLog.Web -o Data/Migrations
 ```
 
@@ -144,6 +147,14 @@ src/SwimLog.Web/
 tests/SwimLog.Tests/
 ```
 
+`./smoke.sh` is the check that the container actually works in a browser (not just that it renders):
+it starts its own compose project on port 8086 with its own database and backup folder, so your data is
+never touched, then logs, finds and deletes a workout on a phone-sized page and waits for a verified backup.
+The browser tests are in `tests/SwimLog.E2E` (Playwright with your installed Chrome) and are skipped by a
+plain `dotnet test`.
+
 Notes:
+- The SDK is pinned in `global.json` (10.0.302, patch roll-forward) and the Dockerfile uses the matching
+  `sdk:10.0.302` / `aspnet:10.0.10` images; bump all three together.
 - EF Core is pinned to 10.0.x: 11.x requires the .NET 11 SDK.
 - Port 8085 because 5000 is used by macOS AirPlay and 8080 by another local container.
