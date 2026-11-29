@@ -15,6 +15,24 @@ open http://localhost:8085
 - SQL Server runs as `linux/amd64` under Rosetta (Docker Desktop → Settings → General → "Use Rosetta…"). First start takes ~30 s.
 - Migrations are applied automatically on app startup.
 
+## Using it from your phone
+
+The app stays local-only: it is reached over Tailscale, never exposed on the LAN or the internet.
+
+```bash
+tailscale serve --bg 8085      # https://<this-mac>.<tailnet>.ts.net → localhost:8085, tailnet devices only
+tailscale serve status         # show the URL
+tailscale serve reset          # turn it off
+```
+
+- HTTPS needs MagicDNS and HTTPS certificates turned on in the Tailscale admin console (DNS page).
+- The Mac has to be awake: System Settings → Battery → Options → "Prevent automatic sleeping on power
+  adapter when the display is off".
+- On the phone, open the URL in Safari → Share → **Add to Home Screen** for a full-screen app icon.
+- Pool wifi drops: a disconnected session is kept for 30 minutes, so the page picks up where it was.
+  The Log page also keeps an unsaved workout in the browser and offers to restore it if the page is
+  reloaded or closed before saving.
+
 ## Typing a workout
 
 The log and edit forms have a **Builder | Text** switch. The text format is one section heading per line, then one set per line:

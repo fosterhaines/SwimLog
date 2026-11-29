@@ -3,54 +3,10 @@
 @using System.Globalization
 
 <figure class="column-chart">
-    <div class="chart-plot" @onpointerleave="() => _active = null">
-        <svg viewBox="0 0 @F(W) @F(H)" role="img" aria-label="@AriaLabel">
-            @foreach (var tick in Ticks)
-            {
-                var y = Y(tick);
-                <line class="grid @(tick == 0 ? "baseline" : null)" x1="@F(Left)" x2="@F(W - Right)" y1="@F(y)" y2="@F(y)" />
-                <g><text class="tick y" x="@F(Left - 8)" y="@F(y)">@TickText(tick)</text></g>
-            }
-
-            @for (var i = 0; i < Columns.Count; i++)
-            {
-                var index = i;
-                var column = Columns[i];
-                var x = Left + Band * i + (Band - BarWidth) / 2;
-                if (column.Value > 0)
-                {
-                    <path class="bar @(_active == index ? "active" : null)" d="@ColumnPath(x, Y(column.Value), BarWidth, Y(0) - Y(column.Value))" />
-                }
-                if (index == PeakIndex && column.Value > 0)
-                {
-                    <g><text class="cap-label" x="@F(x + BarWidth / 2)" y="@F(Y(column.Value) - 7)">@column.Value.ToString("N0")</text></g>
-                }
-                if (ShowXLabel(index))
-                {
-                    <g><text class="tick x" x="@F(x + BarWidth / 2)" y="@F(H - 8)">@column.Label</text></g>
-                }
-                @* Hit target: the whole band, not just the painted bar. *@
-                <rect class="hit" x="@F(Left + Band * index)" y="@F(Top)" width="@F(Band)" height="@F(PlotHeight)"
-                      tabindex="0" role="button" aria-label="@($"{column.LongLabel}: {column.Value:N0} {Unit}")"
-                      @onpointerenter="() => _active = index" @onfocus="() => _active = index" @onblur="() => _active = null" />
-            }
-        </svg>
-
-        @if (_active is { } a && a < Columns.Count)
-        {
-            var column = Columns[a];
-            var left = (Left + Band * a + Band / 2) / W * 100;
-            var top = Y(column.Value) / H * 100;
-            <div class="chart-tooltip" style="left: @F(left)%; top: @F(top)%">
-                <strong>@column.Value.ToString("N0") @Unit</strong>
-                <span>@column.LongLabel</span>
-                @if (column.Detail is not null)
-                {
-                    <span class="muted">@column.Detail</span>
-                }
-            </div>
-        }
-    </div>
+    @* Drawn twice, wide and compact, because a 1000-unit viewBox shrinks its text to ~5px on a phone.
+       CSS shows one; the hidden one is display:none, so it isn't focusable or read out. *@
+    @Plot(Wide)
+    @Plot(Compact)
 
     <details class="table-view">
         <summary>Show as table</summary>
@@ -74,13 +30,72 @@
     [Parameter] public string AriaLabel { get; set; } = "Column chart";
     [Parameter] public string PeriodHeader { get; set; } = "Period";
 
-    private const double W = 1000, H = 250, Left = 56, Right = 8, Top = 26, Bottom = 30;
-    private const double PlotWidth = W - Left - Right, PlotHeight = H - Top - Bottom;
+    /// <summary>Chart geometry in SVG user units, plus how many x labels fit.</summary>
+    private sealed record Layout(string Name, double W, double H, double Left, double Right, double Top, double Bottom, int MaxXLabels)
+    {
+        public double PlotWidth => W - Left - Right;
+        public double PlotHeight => H - Top - Bottom;
+    }
+
+    private static readonly Layout Wide = new("wide", 1000, 250, 56, 8, 26, 30, MaxXLabels: 12);
+    private static readonly Layout Compact = new("compact", 400, 250, 40, 6, 26, 30, MaxXLabels: 5);
 
     private int? _active;
 
-    private double Band => PlotWidth / Math.Max(1, Columns.Count);
-    private double BarWidth => Math.Min(24, Band * 0.6);
+    private double Band(Layout l) => l.PlotWidth / Math.Max(1, Columns.Count);
+    private double BarWidth(Layout l) => Math.Min(24, Band(l) * 0.6);
+
+    private RenderFragment Plot(Layout l) => __builder =>
+    {
+        <div class="chart-plot @l.Name" @onpointerleave="() => _active = null">
+            <svg viewBox="0 0 @F(l.W) @F(l.H)" role="img" aria-label="@AriaLabel">
+                @foreach (var tick in Ticks)
+                {
+                    var y = Y(l, tick);
+                    <line class="grid @(tick == 0 ? "baseline" : null)" x1="@F(l.Left)" x2="@F(l.W - l.Right)" y1="@F(y)" y2="@F(y)" />
+                    <g><text class="tick y" x="@F(l.Left - 8)" y="@F(y)">@TickText(tick)</text></g>
+                }
+
+                @for (var i = 0; i < Columns.Count; i++)
+                {
+                    var index = i;
+                    var column = Columns[i];
+                    var x = l.Left + Band(l) * i + (Band(l) - BarWidth(l)) / 2;
+                    if (column.Value > 0)
+                    {
+                        <path class="bar @(_active == index ? "active" : null)" d="@ColumnPath(x, Y(l, column.Value), BarWidth(l), Y(l, 0) - Y(l, column.Value))" />
+                    }
+                    if (index == PeakIndex && column.Value > 0)
+                    {
+                        <g><text class="cap-label" x="@F(x + BarWidth(l) / 2)" y="@F(Y(l, column.Value) - 7)">@column.Value.ToString("N0")</text></g>
+                    }
+                    if (ShowXLabel(index, l.MaxXLabels))
+                    {
+                        <g><text class="tick x" x="@F(x + BarWidth(l) / 2)" y="@F(l.H - 8)">@column.Label</text></g>
+                    }
+                    @* Hit target: the whole band, not just the painted bar. *@
+                    <rect class="hit" x="@F(l.Left + Band(l) * index)" y="@F(l.Top)" width="@F(Band(l))" height="@F(l.PlotHeight)"
+                          tabindex="0" role="button" aria-label="@($"{column.LongLabel}: {column.Value:N0} {Unit}")"
+                          @onpointerenter="() => _active = index" @onfocus="() => _active = index" @onblur="() => _active = null" />
+                }
+            </svg>
+
+            @if (_active is { } a && a < Columns.Count)
+            {
+                var column = Columns[a];
+                var left = (l.Left + Band(l) * a + Band(l) / 2) / l.W * 100;
+                var top = Y(l, column.Value) / l.H * 100;
+                <div class="chart-tooltip" style="left: @F(left)%; top: @F(top)%">
+                    <strong>@column.Value.ToString("N0") @Unit</strong>
+                    <span>@column.LongLabel</span>
+                    @if (column.Detail is not null)
+                    {
+                        <span class="muted">@column.Detail</span>
+                    }
+                </div>
+            }
+        </div>
+    };
 
     private (double Max, double Step) Scale
     {
@@ -106,7 +121,7 @@
         }
     }
 
-    private double Y(double value) => Top + PlotHeight - value / Scale.Max * PlotHeight;
+    private double Y(Layout l, double value) => l.Top + l.PlotHeight - value / Scale.Max * l.PlotHeight;
 
     private int PeakIndex
     {
@@ -119,10 +134,10 @@
         }
     }
 
-    /// <summary>Thin out x labels past ~12, always keeping the most recent.</summary>
-    private bool ShowXLabel(int index)
+    /// <summary>Thin out x labels past <paramref name="max"/>, always keeping the most recent.</summary>
+    private bool ShowXLabel(int index, int max)
     {
-        var every = (int)Math.Ceiling(Columns.Count / 12.0);
+        var every = (int)Math.Ceiling(Columns.Count / (double)max);
         return (Columns.Count - 1 - index) % every == 0;
     }
 
