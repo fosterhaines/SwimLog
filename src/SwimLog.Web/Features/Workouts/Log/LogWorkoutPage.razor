@@ -1,5 +1,6 @@
 @page "/workouts/new"
 @using SwimLog.Web.Features.Workouts.Clone
+@using SwimLog.Web.Features.Templates
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -28,6 +29,17 @@ else
     {
         <p class="notice">Restored your unsaved workout. It isn't saved until you press Save.</p>
     }
+    else if (_template is not null)
+    {
+        <p class="notice">
+            Started from the <a href="/templates/@_template.Id/edit">@_template.Name</a> template.
+            Adjust anything that was different today.
+        </p>
+    }
+    else if (Template is not null)
+    {
+        <p class="notice">That template no longer exists, so this is a blank workout.</p>
+    }
     else if (_copiedFrom is not null)
     {
         <p class="notice">
@@ -39,6 +51,21 @@ else
     {
         <p class="notice">That workout no longer exists, so this is a blank workout.</p>
     }
+    else if (_templates.Count > 0)
+    {
+        <div class="template-picker">
+            <label>Start from a template
+                <select @onchange="PickTemplate" aria-label="Start from a template">
+                    <option value="">Blank workout</option>
+                    @foreach (var t in _templates)
+                    {
+                        <option value="@t.Id">@t.Name · @t.Distance.ToString("N0")</option>
+                    }
+                </select>
+            </label>
+            <a href="/templates" class="muted">Manage templates</a>
+        </div>
+    }
     <WorkoutForm @ref="_form" Workout="_workout" Errors="_errors" Busy="_busy" SubmitText="Save workout" OnSubmit="SaveAsync"
                  DraftKey="@(_pendingDraft is null ? WorkoutDraft.NewWorkoutKey : null)" RestoredDraft="_restored" />
 }
@@ -46,6 +73,18 @@ else
 @code {
     /// <summary>Optional workout to copy ("Log again").</summary>
     [SupplyParameterFromQuery(Name = "from")] public Guid? From { get; set; }
+
+    /// <summary>Optional template to start from.</summary>
+    [SupplyParameterFromQuery(Name = "template")] public Guid? Template { get; set; }
+
+    private WorkoutTemplate? _template;
+    private IReadOnlyList<ListTemplates.Row> _templates = [];
+
+    private void PickTemplate(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+            Navigation.NavigateTo($"/workouts/new?template={id}");
+    }
 
     private WorkoutForm? _form;
     private Workout? _workout;
@@ -92,8 +131,11 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
 
         var draft = From is { } from ? await CloneWorkout.Handle(db, from, today) : null;
+        var fromTemplate = draft is null && Template is { } templateId ? await UseTemplate.Handle(db, templateId, today) : null;
         _copiedFrom = draft?.Source;
-        _workout = draft?.Workout ?? await LogWorkout.NewDraftAsync(db, today);
+        _template = fromTemplate?.Template;
+        _workout = draft?.Workout ?? fromTemplate?.Workout ?? await LogWorkout.NewDraftAsync(db, today);
+        _templates = From is null && Template is null ? await ListTemplates.Handle(db) : [];
         _errors = [];
         _restored = null;
     }

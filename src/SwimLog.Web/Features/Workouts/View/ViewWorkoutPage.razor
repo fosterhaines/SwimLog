@@ -27,6 +27,7 @@ else
         <div class="view-actions">
             <a class="btn" href="/workouts/@w.Id/edit">Edit</a>
             <a class="btn" href="/workouts/new?from=@w.Id" title="Start a new workout with these sets">Log again</a>
+            <a class="btn" href="/templates/new?from=@w.Id" title="Keep these sets to start future workouts from">Save as template</a>
             <button type="button" class="btn danger" @onclick="() => _confirmingDelete = true">Delete</button>
         </div>
     </div>
