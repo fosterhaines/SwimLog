@@ -44,6 +44,26 @@ public class BackupFilesTests
     }
 
     [Fact]
+    public void Verified_backups_have_a_marker_beside_them()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            var file = new BackupFile("SwimLog_20261127_173629.bak", new DateTime(2026, 11, 27));
+            File.WriteAllText(Path.Combine(dir, file.Name), "");
+            Assert.False(IsVerified(dir, file));
+
+            File.WriteAllText(Path.Combine(dir, MarkerName(file.Name)), "verified");
+            Assert.True(IsVerified(dir, file));
+            Assert.Equal([file.Name], List(dir).Select(f => f.Name));   // the marker isn't mistaken for a backup
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Due_immediately_when_there_is_no_backup()
     {
         var now = new DateTime(2026, 11, 28, 9, 0, 0);
