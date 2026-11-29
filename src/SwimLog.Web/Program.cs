@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SwimLog.Web.Components;
 using SwimLog.Web.Data;
+using SwimLog.Web.Features.Backup;
+using SwimLog.Web.Features.Export;
 using SwimLog.Web.Features.Health;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,6 +13,9 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 
 builder.Services.AddDbContextFactory<AppDbContext>(options =>
     options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
+
+builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection("Backup"));
+builder.Services.AddHostedService<BackupWorker>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -34,6 +39,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapHealthCheck();
+app.MapExportWorkouts();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

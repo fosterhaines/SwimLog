@@ -1,0 +1,27 @@
+@using Microsoft.Extensions.Options
+@using SwimLog.Web.Features.Backup
+@inject IOptions<BackupOptions> Options
+
+<p class="muted backup-status">
+    @_text · <a href="/export" download target="_blank">Export all workouts (JSON)</a>
+</p>
+
+@code {
+    private string _text = "";
+
+    protected override void OnInitialized()
+    {
+        var o = Options.Value;
+        if (!Directory.Exists(o.Directory))
+        {
+            _text = "Automatic backups are off (backup folder not found)";
+            return;
+        }
+
+        var newest = BackupFiles.List(o.Directory).FirstOrDefault();
+        var next = BackupFiles.NextDue(newest, TimeSpan.FromDays(o.IntervalDays), DateTime.Now);
+        _text = newest is null
+            ? "No backup yet; the first one runs shortly"
+            : $"Last backup {newest.Taken:MMM d, yyyy} · next due {next:MMM d}";
+    }
+}

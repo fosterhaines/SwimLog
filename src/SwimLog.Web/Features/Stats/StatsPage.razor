@@ -1,4 +1,5 @@
 @page "/stats"
+@using SwimLog.Web.Features.Backup
 @inject IDbContextFactory<AppDbContext> DbFactory
 
 <PageTitle>Stats · SwimLog</PageTitle>
@@ -90,6 +91,8 @@ else
                 </section>
             </div>
         }
+
+        <BackupStatusLine />
     </div>
 }
 
