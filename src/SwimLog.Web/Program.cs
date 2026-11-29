@@ -4,6 +4,7 @@ using SwimLog.Web.Data;
 using SwimLog.Web.Features.Backup;
 using SwimLog.Web.Features.Export;
 using SwimLog.Web.Features.Health;
+using SwimLog.Web.Features.Workouts.Shared;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,6 +29,7 @@ var app = builder.Build();
 await using (var db = await app.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
 {
     await db.Database.MigrateAsync();
+    await WorkoutSearchText.BackfillAsync(db);
 }
 
 if (!app.Environment.IsDevelopment())

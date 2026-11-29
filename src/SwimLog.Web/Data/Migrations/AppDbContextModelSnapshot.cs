@@ -55,6 +55,12 @@ namespace SwimLog.Web.Data.Migrations
                     b.Property<int>("SchemaVersion")
                         .HasColumnType("int");
 
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("Sections")
                         .IsRequired()
                         .HasColumnType("json");

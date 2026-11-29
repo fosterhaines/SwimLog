@@ -52,6 +52,18 @@ Main set
 `{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
 The parser is `Features/Workouts/Shared/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
 
+## Finding past workouts
+
+The search box on the Workouts page looks through titles, locations, notes and each workout in the
+text format above, so you search the way you'd type a set: `10x100 @1:30`, `paddles`, `3x300`.
+Every word has to match, in any order; `"rec center"` in quotes matches as a phrase, and
+`10 x 100` means `10x100`. Dates, pool and a minimum distance narrow it further (behind **Filters**
+on a phone). Filters live in the URL, so a search can be bookmarked; **Log again** on a row starts a
+new workout from it.
+
+The searched text is stored per workout (`SearchText`, kept current on save; rows from before it
+existed are filled in at startup).
+
 ## Backup and restore
 
 The app backs up the database on its own: once a day it checks `backups/`, and when the newest
