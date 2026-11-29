@@ -8,9 +8,10 @@
 
 <div class="filter-row">
     <nav class="segmented" aria-label="Period">
-        @foreach (var (key, period, label) in Periods)
+        @foreach (var (key, period, label, shortLabel) in Periods)
         {
-            <a href="@Href(key, UnitKey)" class="@(period == _period ? "on" : null)" aria-current="@(period == _period ? "true" : null)">@label</a>
+            <a href="@Href(key, UnitKey)" class="@(period == _period ? "on" : null)" aria-current="@(period == _period ? "true" : null)"
+               aria-label="@label"><span class="wide-only">@label</span><span class="narrow-only">@shortLabel</span></a>
         }
     </nav>
     <nav class="segmented" aria-label="Unit">
@@ -100,13 +101,13 @@ else
     [SupplyParameterFromQuery(Name = "period")] public string? PeriodKey { get; set; }
     [SupplyParameterFromQuery(Name = "unit")] public string? UnitKey { get; set; }
 
-    private static readonly (string Key, GetStats.Period Period, string Label)[] Periods =
+    private static readonly (string Key, GetStats.Period Period, string Label, string Short)[] Periods =
     [
-        ("12w", GetStats.Period.Weeks12, "12 weeks"),
-        ("6m", GetStats.Period.Months6, "6 months"),
-        ("12m", GetStats.Period.Months12, "12 months"),
-        ("ytd", GetStats.Period.YearToDate, "This year"),
-        ("all", GetStats.Period.AllTime, "All time"),
+        ("12w", GetStats.Period.Weeks12, "12 weeks", "12w"),
+        ("6m", GetStats.Period.Months6, "6 months", "6m"),
+        ("12m", GetStats.Period.Months12, "12 months", "12m"),
+        ("ytd", GetStats.Period.YearToDate, "This year", "YTD"),
+        ("all", GetStats.Period.AllTime, "All time", "All"),
     ];
 
     private GetStats.Period _period;

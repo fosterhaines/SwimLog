@@ -1,5 +1,6 @@
 @* Full workout editor. Mutates Workout in place; the page decides what Save does. *@
 @using System.Text.Json
+@implements IAsyncDisposable
 @inject IJSRuntime JS
 
 <NavigationLock ConfirmExternalNavigation="@IsDirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
@@ -152,6 +153,17 @@
     /// <summary>When set, shows a Cancel link to this URL.</summary>
     [Parameter] public string? CancelHref { get; set; }
 
+    /// <summary>
+    /// localStorage key to keep unsaved changes under (see <see cref="WorkoutDraft"/>).
+    /// Null turns drafts off, e.g. while the page is still asking whether to restore an older one.
+    /// </summary>
+    [Parameter] public string? DraftKey { get; set; }
+
+    /// <summary>The draft <see cref="Workout"/> came from: the form starts unsaved, in Text mode if the draft was.</summary>
+    [Parameter] public WorkoutDraft? RestoredDraft { get; set; }
+
+    [Parameter] public TimeSpan DraftSaveInterval { get; set; } = TimeSpan.FromSeconds(2);
+
     private SetEditorContext _context = default!;
     private SectionType _newSectionType = SectionType.WarmUp;
     private string _snapshot = "";
@@ -162,6 +174,17 @@
         {
             _context = new SetEditorContext(Workout, StateHasChanged);
             _snapshot = Snapshot();
+            if (RestoredDraft is { } draft)
+            {
+                _snapshot = "";   // nothing about a restored draft is saved yet
+                if (draft.Text is { } text)
+                {
+                    _textAtOpen = SetShorthand.Format(Workout.Sections);
+                    _text = text;
+                    _textMode = true;
+                    Reparse();
+                }
+            }
         }
     }
 
@@ -173,6 +196,77 @@
     {
         _snapshot = Snapshot();
         _textAtOpen = _text;
+        _ = ClearDraftAsync();
+    }
+
+    // ---------- drafts ----------
+
+    private readonly CancellationTokenSource _disposed = new();
+    private string? _storedFingerprint;   // what this form last wrote to localStorage; null = nothing
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Edits deep in the builder (notes, for example) don't re-render the form, so poll rather than save on render.
+        if (firstRender)
+            _ = SaveDraftsAsync(_disposed.Token);
+    }
+
+    private async Task SaveDraftsAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(DraftSaveInterval);
+            while (await timer.WaitForNextTickAsync(ct))
+                await InvokeAsync(SaveDraftAsync);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task SaveDraftAsync()
+    {
+        if (DraftKey is null) return;
+        if (!IsDirty)
+        {
+            if (_storedFingerprint is not null) await ClearDraftAsync();
+            return;
+        }
+
+        var text = _textMode ? _text : null;
+        var fingerprint = Snapshot() + "\n" + text;
+        if (fingerprint == _storedFingerprint) return;
+
+        var draft = new WorkoutDraft(DateTime.Now, Workout, text);
+        if (await TryStorageAsync("localStorage.setItem", DraftKey, draft.Serialize()))
+            _storedFingerprint = fingerprint;
+    }
+
+    private async Task ClearDraftAsync()
+    {
+        if (DraftKey is null) return;
+        if (await TryStorageAsync("localStorage.removeItem", DraftKey))
+            _storedFingerprint = null;
+    }
+
+    /// <summary>Drafts are best effort: a lost connection or full storage must never break the form.</summary>
+    private async Task<bool> TryStorageAsync(string identifier, params object?[] args)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(identifier, args);
+            return true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _disposed.Cancel();   // stops the save loop; not disposed here because the loop may still be observing it
+        return ValueTask.CompletedTask;
     }
 
     // ---------- text mode ----------
@@ -244,7 +338,10 @@
 
     private async Task ConfirmLeaveAsync(LocationChangingContext context)
     {
-        if (IsDirty && !await JS.InvokeAsync<bool>("confirm", "Leave without saving? Your changes will be lost."))
+        if (!IsDirty) return;
+        if (await JS.InvokeAsync<bool>("confirm", "Leave without saving? Your changes will be lost."))
+            await ClearDraftAsync();   // they chose to throw it away
+        else
             context.PreventNavigation();
     }
 

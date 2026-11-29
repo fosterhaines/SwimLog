@@ -2,6 +2,7 @@
 @using SwimLog.Web.Features.Workouts.Clone
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>Log workout · SwimLog</PageTitle>
 
@@ -13,7 +14,21 @@
 }
 else
 {
-    @if (_copiedFrom is not null)
+    @if (_pendingDraft is { } pending)
+    {
+        <div class="notice draft-offer" role="status">
+            <span>You have an unsaved workout from @Labels.When(pending.SavedAt, DateTime.Now).</span>
+            <span class="draft-actions">
+                <button type="button" class="btn small primary" @onclick="RestoreDraft">Restore it</button>
+                <button type="button" class="btn small" @onclick="DiscardDraftAsync">Discard</button>
+            </span>
+        </div>
+    }
+    else if (_restored is not null)
+    {
+        <p class="notice">Restored your unsaved workout. It isn't saved until you press Save.</p>
+    }
+    else if (_copiedFrom is not null)
     {
         <p class="notice">
             Copied from <a href="/workouts/@_copiedFrom.Id">@(_copiedFrom.Title ?? "Workout") on @_copiedFrom.Date.ToString("MMM d")</a>.
@@ -24,7 +39,8 @@ else
     {
         <p class="notice">That workout no longer exists, so this is a blank workout.</p>
     }
-    <WorkoutForm @ref="_form" Workout="_workout" Errors="_errors" Busy="_busy" SubmitText="Save workout" OnSubmit="SaveAsync" />
+    <WorkoutForm @ref="_form" Workout="_workout" Errors="_errors" Busy="_busy" SubmitText="Save workout" OnSubmit="SaveAsync"
+                 DraftKey="@(_pendingDraft is null ? WorkoutDraft.NewWorkoutKey : null)" RestoredDraft="_restored" />
 }
 
 @code {
@@ -37,6 +53,39 @@ else
     private IReadOnlyList<string> _errors = [];
     private bool _busy;
 
+    /// <summary>A draft found in the browser, waiting for Restore or Discard. Drafts aren't saved meanwhile.</summary>
+    private WorkoutDraft? _pendingDraft;
+    private WorkoutDraft? _restored;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;   // localStorage is only reachable once the page is interactive
+        try
+        {
+            _pendingDraft = WorkoutDraft.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", WorkoutDraft.NewWorkoutKey));
+        }
+        catch (JSException)
+        {
+            return;   // storage unavailable (e.g. private browsing): no drafts, nothing to offer
+        }
+        if (_pendingDraft is not null) StateHasChanged();
+    }
+
+    private void RestoreDraft()
+    {
+        _restored = _pendingDraft;
+        _workout = _restored!.Workout;
+        _copiedFrom = null;
+        _pendingDraft = null;
+    }
+
+    private async Task DiscardDraftAsync()
+    {
+        _pendingDraft = null;
+        try { await JS.InvokeVoidAsync("localStorage.removeItem", WorkoutDraft.NewWorkoutKey); }
+        catch (JSException) { }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
@@ -46,6 +95,7 @@ else
         _copiedFrom = draft?.Source;
         _workout = draft?.Workout ?? await LogWorkout.NewDraftAsync(db, today);
         _errors = [];
+        _restored = null;
     }
 
     private async Task SaveAsync()

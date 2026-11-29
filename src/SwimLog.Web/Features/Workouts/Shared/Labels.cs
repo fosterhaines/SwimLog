@@ -44,6 +44,18 @@ public static class Labels
         _ => equipment.ToString(),
     };
 
+    /// <summary>"today at 6:42 AM", "yesterday at …", or "Tue Nov 25 at …".</summary>
+    public static string When(DateTime at, DateTime now)
+    {
+        var day = (now.Date - at.Date).Days switch
+        {
+            0 => "today",
+            1 => "yesterday",
+            _ => at.ToString(at.Year == now.Year ? "ddd MMM d" : "MMM d, yyyy"),
+        };
+        return $"{day} at {at:h:mm tt}";
+    }
+
     public static IEnumerable<Equipment> EquipmentFlags { get; } =
         Enum.GetValues<Equipment>().Where(e => e != Equipment.None).ToArray();
 }

@@ -13,9 +13,20 @@ public class ChartComponentTests : BunitContext
     {
         var chart = Render<ColumnChart>(p => p.Add(x => x.Columns, Columns(1000, 0, 4200, 3000)).Add(x => x.Unit, "yd"));
 
-        Assert.Equal(3, chart.FindAll("path.bar").Count);
-        Assert.Equal("4,200", chart.Find(".cap-label").TextContent);
-        Assert.Equal(4, chart.FindAll("rect.hit").Count);
+        Assert.Equal(3, chart.FindAll(".wide path.bar").Count);
+        Assert.Equal("4,200", chart.Find(".wide .cap-label").TextContent);
+        Assert.Equal(4, chart.FindAll(".wide rect.hit").Count);
+    }
+
+    [Fact]
+    public void Compact_chart_for_phones_has_the_same_bars_and_fewer_x_labels()
+    {
+        var chart = Render<ColumnChart>(p => p.Add(x => x.Columns, Columns(Enumerable.Range(1, 12).Select(i => i * 100).ToArray())).Add(x => x.Unit, "yd"));
+
+        Assert.Equal(12, chart.FindAll(".compact path.bar").Count);
+        Assert.Equal(12, chart.FindAll(".wide .tick.x").Count);
+        // Every third label, counted back from the most recent so it's always shown.
+        Assert.Equal(["W2", "W5", "W8", "W11"], chart.FindAll(".compact .tick.x").Select(t => t.TextContent));
     }
 
     [Fact]
@@ -24,9 +35,9 @@ public class ChartComponentTests : BunitContext
         var chart = Render<ColumnChart>(p => p.Add(x => x.Columns, Columns(1000, 2500)).Add(x => x.Unit, "yd"));
         Assert.Empty(chart.FindAll(".chart-tooltip"));
 
-        chart.FindAll("rect.hit")[1].Focus();
+        chart.FindAll(".wide rect.hit")[1].Focus();
 
-        var tooltip = chart.Find(".chart-tooltip");
+        var tooltip = chart.Find(".wide .chart-tooltip");
         Assert.Contains("2,500 yd", tooltip.TextContent);
         Assert.Contains("Week 1", tooltip.TextContent);
     }
@@ -42,7 +53,7 @@ public class ChartComponentTests : BunitContext
     public void Y_axis_uses_round_ticks()
     {
         var chart = Render<ColumnChart>(p => p.Add(x => x.Columns, Columns(4200)).Add(x => x.Unit, "yd"));
-        Assert.Equal(["0", "1,000", "2,000", "3,000", "4,000", "5,000"], chart.FindAll(".tick.y").Select(t => t.TextContent));
+        Assert.Equal(["0", "1,000", "2,000", "3,000", "4,000", "5,000"], chart.FindAll(".wide .tick.y").Select(t => t.TextContent));
     }
 
     [Fact]
@@ -61,6 +72,6 @@ public class ChartComponentTests : BunitContext
     public void Compact_ticks_above_ten_thousand_but_zero_stays_zero()
     {
         var chart = Render<ColumnChart>(p => p.Add(x => x.Columns, Columns(12700)).Add(x => x.Unit, "yd"));
-        Assert.Equal(["0", "5K", "10K", "15K"], chart.FindAll(".tick.y").Select(t => t.TextContent));
+        Assert.Equal(["0", "5K", "10K", "15K"], chart.FindAll(".wide .tick.y").Select(t => t.TextContent));
     }
 }

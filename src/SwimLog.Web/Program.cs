@@ -18,7 +18,9 @@ builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection("Back
 builder.Services.AddHostedService<BackupWorker>();
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents(options =>
+        // Pool wifi drops and phones sleep: keep a disconnected session (and the form in it) for 30 minutes, not 3.
+        options.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(30));
 
 var app = builder.Build();
 
