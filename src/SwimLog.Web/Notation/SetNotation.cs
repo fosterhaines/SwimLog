@@ -27,9 +27,7 @@ public static class SetNotation
         return text + NotesSuffix(swim.Notes, includeNotes);
     }
 
-    public static string Describe(Segment segment) => Describe(segment, includeNotes: false);
-
-    public static string Describe(Segment segment, bool includeNotes)
+    public static string Describe(Segment segment, bool includeNotes = false)
     {
         var parts = new List<string> { $"{segment.Distance}" };
         if (segment.Activity is { } activity) parts.Add(Lower(activity));

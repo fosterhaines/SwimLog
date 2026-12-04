@@ -11,36 +11,21 @@ public readonly record struct DistancePart(int Distance, Effort? Effort, Activit
 public static class DistanceBreakdown
 {
     public static IEnumerable<DistancePart> Parts(Workout workout) =>
-        workout.Sections.SelectMany(s => Parts(s.Items, multiplier: 1));
+        SetTree.Swims(workout.Sections.SelectMany(s => s.Items)).SelectMany(x => Parts(x.Swim, x.Reps));
 
-    private static IEnumerable<DistancePart> Parts(IEnumerable<SetItem> items, int multiplier)
+    private static IEnumerable<DistancePart> Parts(SwimItem swim, int reps)
     {
-        foreach (var item in items)
+        if (swim.Segments.Count == 0)
         {
-            switch (item)
-            {
-                case SwimItem swim:
-                    var reps = multiplier * swim.Repeat;
-                    if (swim.Segments.Count == 0)
-                    {
-                        yield return new DistancePart(reps * swim.Distance, swim.Effort, swim.Activity, swim.Stroke);
-                    }
-                    else
-                    {
-                        foreach (var segment in swim.Segments)
-                            yield return new DistancePart(
-                                reps * segment.Distance,
-                                segment.Effort,
-                                segment.Activity ?? swim.Activity,
-                                segment.Stroke ?? swim.Stroke);
-                    }
-                    break;
-
-                case GroupItem group:
-                    foreach (var part in Parts(group.Children, multiplier * group.Repeat))
-                        yield return part;
-                    break;
-            }
+            yield return new DistancePart(reps * swim.Distance, swim.Effort, swim.Activity, swim.Stroke);
+            yield break;
         }
+
+        foreach (var segment in swim.Segments)
+            yield return new DistancePart(
+                reps * segment.Distance,
+                segment.Effort,
+                segment.Activity ?? swim.Activity,
+                segment.Stroke ?? swim.Stroke);
     }
 }

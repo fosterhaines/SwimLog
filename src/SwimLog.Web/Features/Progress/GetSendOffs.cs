@@ -45,7 +45,7 @@ public static class GetSendOffs
 
     public static IReadOnlyList<Series> Compute(IEnumerable<Workout> workouts)
     {
-        var reps = workouts.SelectMany(w => w.Sections.SelectMany(s => Reps(s.Items, 1))
+        var reps = workouts.SelectMany(w => w.Sections.SelectMany(s => Reps(s.Items))
             .Select(r => (Workout: w, r.Swim, r.Count)));
 
         return reps
@@ -65,20 +65,8 @@ public static class GetSendOffs
     }
 
     /// <summary>Every swim with a send-off, with how many reps it adds up to once group rounds are multiplied in.</summary>
-    private static IEnumerable<(SwimItem Swim, int Count)> Reps(IEnumerable<SetItem> items, int multiplier)
-    {
-        foreach (var item in items)
-        {
-            switch (item)
-            {
-                case SwimItem { SendOff: { } sendOff } swim when sendOff > TimeSpan.Zero && swim.Distance > 0:
-                    yield return (swim, multiplier * swim.Repeat);
-                    break;
-                case GroupItem group:
-                    foreach (var rep in Reps(group.Children, multiplier * group.Repeat))
-                        yield return rep;
-                    break;
-            }
-        }
-    }
+    private static IEnumerable<(SwimItem Swim, int Count)> Reps(IEnumerable<SetItem> items) =>
+        SetTree.Swims(items)
+            .Where(x => x.Swim.SendOff > TimeSpan.Zero && x.Swim.Distance > 0)
+            .Select(x => (x.Swim, x.Reps));
 }
