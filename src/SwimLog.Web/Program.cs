@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SwimLog.Web.Components;
 using SwimLog.Web.Data;
 using SwimLog.Web.Features.Backup;
 using SwimLog.Web.Features.Export;
 using SwimLog.Web.Features.Health;
+using SwimLog.Web.Features.Seed;
 using SwimLog.Web.Features.Workouts.Shared;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,6 +19,7 @@ builder.Services.AddDbContextFactory<AppDbContext>(options =>
 
 builder.Services.Configure<BackupOptions>(builder.Configuration.GetSection("Backup"));
 builder.Services.AddHostedService<BackupWorker>();
+builder.Services.Configure<SeedOptions>(builder.Configuration.GetSection("Seed"));
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options =>
@@ -29,6 +32,8 @@ var app = builder.Build();
 await using (var db = await app.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
 {
     await db.Database.MigrateAsync();
+    await SeedDatabase.RunAtStartupAsync(db, app.Services.GetRequiredService<IOptions<SeedOptions>>(),
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(SeedDatabase)));
     await WorkoutSchema.EnsureReadableAsync(db);
     await WorkoutSearchText.BackfillAsync(db);
 }
@@ -45,6 +50,7 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapHealthCheck();
 app.MapExportWorkouts();
+app.MapSeedSnapshot();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

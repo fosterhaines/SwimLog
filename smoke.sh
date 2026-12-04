@@ -9,6 +9,7 @@ cd "$(dirname "$0")"
 export COMPOSE_PROJECT_NAME=swimlog-smoke
 export WEB_PORT="${SMOKE_WEB_PORT:-8086}" SQL_PORT="${SMOKE_SQL_PORT:-14334}"
 export BACKUP_DIR; BACKUP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/swimlog-smoke.XXXXXX")
+export SEED_DIR="$BACKUP_DIR/seed"; mkdir "$SEED_DIR"   # empty: the copy starts with no data, not yours
 url="http://localhost:${WEB_PORT}"
 
 cleanup() {

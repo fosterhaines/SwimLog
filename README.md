@@ -121,6 +121,19 @@ shown at the bottom of the Stats page. Settings are in the `Backup` config secti
 `http://localhost:8085/export` (also linked from the Stats page) downloads every workout as JSON,
 a readable copy that doesn't need SQL Server.
 
+## Seeding a new database
+
+```bash
+./seed.sh        # saves the current workouts, templates and settings as seed/swimlog-seed.json
+```
+
+When the app starts against an **empty** database (a new Mac, a wiped `sqldata` volume) and
+`seed/swimlog-seed.json` exists, it loads everything from it, keeping Ids and created/updated times;
+the log says what it loaded. A database with anything in it is never touched, so the file can stay
+there. Re-run `./seed.sh` whenever you want the seed to catch up. The file is personal data and
+git-ignored; `/export/snapshot` downloads the same thing. A damaged seed file stops startup (rather
+than starting empty) until it is fixed or removed. `./smoke.sh` gives its copy an empty seed folder.
+
 ## Develop
 
 ```bash

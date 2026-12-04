@@ -11,6 +11,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<WorkoutTemplate> Templates => Set<WorkoutTemplate>();
     public DbSet<AppSetting> Settings => Set<AppSetting>();
 
+    /// <summary>
+    /// Leave CreatedUtc/UpdatedUtc as they are on save, for rows copied in with their history
+    /// (see Features/Seed). Distance, schema version and search text are still recalculated.
+    /// </summary>
+    internal bool KeepTimestamps { get; set; }
+
     // A comparer is required so EF notices edits made inside the list.
     private static readonly ValueComparer<List<WorkoutSection>> SectionsComparer = new(
         (a, b) => WorkoutJson.Serialize(a!) == WorkoutJson.Serialize(b!),
@@ -84,6 +90,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             w.TotalDistance = w.CalculateTotalDistance();
             w.SchemaVersion = Workout.CurrentSchemaVersion;
             w.SearchText = WorkoutSearchText.For(w);
+            if (KeepTimestamps)
+                continue;
             if (!onlySearchText)   // a search-text backfill isn't an edit
                 w.UpdatedUtc = now;
             if (entry.State == EntityState.Added)
@@ -92,7 +100,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
         foreach (var entry in ChangeTracker.Entries<WorkoutTemplate>())
         {
-            if (entry.State is not (EntityState.Added or EntityState.Modified))
+            if (KeepTimestamps || entry.State is not (EntityState.Added or EntityState.Modified))
                 continue;
             entry.Entity.UpdatedUtc = now;
             if (entry.State == EntityState.Added)
