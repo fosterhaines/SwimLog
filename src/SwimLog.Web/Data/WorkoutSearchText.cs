@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using SwimLog.Web.Data;
+using SwimLog.Web.Notation;
 using SwimLog.Web.Domain;
 
-namespace SwimLog.Web.Features.Workouts.Shared;
+namespace SwimLog.Web.Data;
 
 /// <summary>
 /// What a workout is searched by: title, location, notes and the workout in the same text

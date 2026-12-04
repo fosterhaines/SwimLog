@@ -2,6 +2,7 @@ using System.Text.Json;
 using SwimLog.Web.Data;
 using SwimLog.Web.Domain;
 using SwimLog.Web.Features.Workouts.Shared;
+using SwimLog.Web.Notation;
 
 namespace SwimLog.Tests.Features;
 

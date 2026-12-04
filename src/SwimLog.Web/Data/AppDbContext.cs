@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SwimLog.Web.Domain;
-using SwimLog.Web.Features.Workouts.Shared;
 
 namespace SwimLog.Web.Data;
 

@@ -50,7 +50,7 @@ Main set
 ```
 
 Only the main set is required. `{ }` repeats a group of sets, `[ ]` splits each rep into continuous segments, and notes go in quotes.
-The parser is `Features/Workouts/Shared/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
+The parser is `Notation/SetShorthand.cs`; `Format` and `Parse` round-trip exactly.
 
 ## Stats
 

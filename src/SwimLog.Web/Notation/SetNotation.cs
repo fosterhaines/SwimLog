@@ -1,7 +1,6 @@
 using SwimLog.Web.Domain;
-using SwimLog.Web.Features.Shared;
 
-namespace SwimLog.Web.Features.Workouts.Shared;
+namespace SwimLog.Web.Notation;
 
 /// <summary>
 /// Compact text for sets, the way you'd write them on a whiteboard:

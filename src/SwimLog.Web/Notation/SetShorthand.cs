@@ -1,8 +1,7 @@
 using System.Text.RegularExpressions;
 using SwimLog.Web.Domain;
-using SwimLog.Web.Features.Shared;
 
-namespace SwimLog.Web.Features.Workouts.Shared;
+namespace SwimLog.Web.Notation;
 
 /// <summary>
 /// Text format for a whole workout, and a hand-written recursive-descent parser for it.

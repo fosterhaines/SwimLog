@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SwimLog.Web.Data;
 using SwimLog.Web.Domain;
 using SwimLog.Web.Features.Workouts.Shared;
+using SwimLog.Web.Notation;
 
 namespace SwimLog.Web.Features.Templates;
 
