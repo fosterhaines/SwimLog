@@ -15,6 +15,8 @@ public sealed class BackupOptions
     /// <summary>Take a new backup when the newest one is at least this old.</summary>
     public int IntervalDays { get; set; } = 21;
 
+    public TimeSpan Interval => TimeSpan.FromDays(IntervalDays);
+
     /// <summary>How many backups to keep; older ones are deleted after a successful backup.</summary>
     public int Keep { get; set; } = 3;
 }

@@ -11,6 +11,9 @@ public sealed class TextEditState
 {
     private string _textAtOpen = "";
 
+    /// <summary>How many parse errors to list before "…and N more".</summary>
+    public const int MaxErrorsShown = 6;
+
     public bool Active { get; private set; }
 
     /// <summary>The text in the box; bound to the textarea.</summary>

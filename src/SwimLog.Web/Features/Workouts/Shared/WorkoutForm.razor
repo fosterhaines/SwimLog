@@ -55,13 +55,13 @@
                     @if (_text.Parsed is { Succeeded: false } failed)
                     {
                         <ul class="parse-errors">
-                            @foreach (var error in failed.Errors.Take(6))
+                            @foreach (var error in failed.Errors.Take(TextEditState.MaxErrorsShown))
                             {
                                 <li><span class="where">Line @error.Line, col @error.Column</span> @error.Message</li>
                             }
-                            @if (failed.Errors.Count > 6)
+                            @if (failed.Errors.Count > TextEditState.MaxErrorsShown)
                             {
-                                <li class="muted">…and @(failed.Errors.Count - 6) more</li>
+                                <li class="muted">…and @(failed.Errors.Count - TextEditState.MaxErrorsShown) more</li>
                             }
                         </ul>
                         @if (_text.Blocked)

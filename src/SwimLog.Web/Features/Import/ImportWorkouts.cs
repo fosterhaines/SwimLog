@@ -63,8 +63,8 @@ public static partial class ImportWorkouts
         if (starts.Count == 0)
             return new Preview([], "No workouts found. Each one starts with a line like \"=== 2026-09-16 · SCY ===\".");
         // Before the first workout, only blank lines and "# comments" (e.g. where the file came from).
-        if (lines.Take(starts[0]).Select((l, i) => (l, i)).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x.l) && !x.l.TrimStart().StartsWith('#')) is { l: not null } stray)
-            return new Preview([], $"Line {stray.i + 1}: text before the first \"=== date ===\" line.");
+        if (FirstStrayLine(lines[..starts[0]]) is { } stray)
+            return new Preview([], $"Line {stray}: text before the first \"=== date ===\" line.");
 
         var items = new List<Candidate>();
         for (var b = 0; b < starts.Count; b++)
@@ -74,6 +74,18 @@ public static partial class ImportWorkouts
             items.Add(ParseBlock(lines[start], start + 1, lines[(start + 1)..end]));
         }
         return new Preview(items);
+    }
+
+    /// <summary>The 1-based number of the first line that is neither blank nor a "# comment", or null.</summary>
+    private static int? FirstStrayLine(string[] lines)
+    {
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length > 0 && !line.StartsWith('#'))
+                return i + 1;
+        }
+        return null;
     }
 
     private static Candidate ParseBlock(string header, int headerLine, string[] body)

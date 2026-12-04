@@ -10,9 +10,10 @@ public sealed record WeeklyGoal(WeeklyGoal.GoalKind Kind, int Target, GetStats.D
     public enum GoalKind { Distance, Swims }
 
     private const string Key = "WeeklyGoal";
+    private const int MaxTarget = 1_000_000;
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsValid => Target is > 0 and <= 1_000_000;
+    public bool IsValid => Target is > 0 and <= MaxTarget;
 
     public string Describe() => Kind == GoalKind.Swims
         ? (Target == 1 ? "1 swim a week" : $"{Target} swims a week")
