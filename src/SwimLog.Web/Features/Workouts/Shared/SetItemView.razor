@@ -10,7 +10,7 @@
             </div>
             @if (swim.Segments.Count > 0)
             {
-                <div class="segment-bar" role="img" aria-label="@string.Join(", ", swim.Segments.Select(SetNotation.Describe))">
+                <div class="segment-bar" role="img" aria-label="@string.Join(", ", swim.Segments.Select(s => SetNotation.Describe(s)))">
                     @foreach (var segment in swim.Segments)
                     {
                         var label = SetNotation.Describe(segment);

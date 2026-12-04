@@ -40,7 +40,7 @@ else
             @if (_parsed is { Succeeded: false } failed)
             {
                 <ul class="parse-errors">
-                    @foreach (var e in failed.Errors.Take(6)) { <li><span class="where">Line @e.Line, col @e.Column</span> @e.Message</li> }
+                    @foreach (var e in failed.Errors.Take(TextEditState.MaxErrorsShown)) { <li><span class="where">Line @e.Line, col @e.Column</span> @e.Message</li> }
                 </ul>
             }
             else if (_parsed is not null)

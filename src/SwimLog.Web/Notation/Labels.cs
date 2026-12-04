@@ -1,6 +1,6 @@
 using SwimLog.Web.Domain;
 
-namespace SwimLog.Web.Features.Workouts.Shared;
+namespace SwimLog.Web.Notation;
 
 /// <summary>Display text for domain enums and distances.</summary>
 public static class Labels

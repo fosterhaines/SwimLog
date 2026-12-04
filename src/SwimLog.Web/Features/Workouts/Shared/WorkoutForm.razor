@@ -39,43 +39,43 @@
 
         <div class="mode-row">
             <div class="segmented" role="group" aria-label="How to enter sets">
-                <button type="button" class="@(_textMode ? null : "on")" aria-pressed="@(!_textMode)" @onclick="ShowBuilder">Builder</button>
-                <button type="button" class="@(_textMode ? "on" : null)" aria-pressed="@_textMode" @onclick="ShowText">Text</button>
+                <button type="button" class="@(_text.Active ? null : "on")" aria-pressed="@(!_text.Active)" @onclick="ShowBuilder">Builder</button>
+                <button type="button" class="@(_text.Active ? "on" : null)" aria-pressed="@_text.Active" @onclick="ShowText">Text</button>
             </div>
-            <span class="muted mode-hint">@(_textMode ? "Type or paste the whole workout. Switching back reads it into the builder." : "Or type the workout as text.")</span>
+            <span class="muted mode-hint">@(_text.Active ? "Type or paste the whole workout. Switching back reads it into the builder." : "Or type the workout as text.")</span>
         </div>
 
-        @if (_textMode)
+        @if (_text.Active)
         {
             <div class="card text-entry">
-                <textarea class="shorthand" rows="@TextRows" spellcheck="false" aria-label="Workout as text"
-                          @bind="_text" @bind:event="oninput" @bind:after="Reparse"></textarea>
+                <textarea class="shorthand" rows="@_text.Rows" spellcheck="false" aria-label="Workout as text"
+                          @bind="_text.Text" @bind:event="oninput" @bind:after="_text.Reparse"></textarea>
 
                 <div class="text-status" aria-live="polite">
-                    @if (_parsed is { Succeeded: false } failed)
+                    @if (_text.Parsed is { Succeeded: false } failed)
                     {
                         <ul class="parse-errors">
-                            @foreach (var error in failed.Errors.Take(6))
+                            @foreach (var error in failed.Errors.Take(TextEditState.MaxErrorsShown))
                             {
                                 <li><span class="where">Line @error.Line, col @error.Column</span> @error.Message</li>
                             }
-                            @if (failed.Errors.Count > 6)
+                            @if (failed.Errors.Count > TextEditState.MaxErrorsShown)
                             {
-                                <li class="muted">…and @(failed.Errors.Count - 6) more</li>
+                                <li class="muted">…and @(failed.Errors.Count - TextEditState.MaxErrorsShown) more</li>
                             }
                         </ul>
-                        @if (_textBlocked)
+                        @if (_text.Blocked)
                         {
                             <p class="blocked">
                                 Fix these to continue, or
-                                <button type="button" class="link" @onclick="DiscardText">discard the text changes</button>.
+                                <button type="button" class="link" @onclick="_text.Discard">discard the text changes</button>.
                             </p>
                         }
                     }
-                    else if (_parsed is not null)
+                    else if (_text.Parsed is not null)
                     {
-                        <span class="ok">✓ @_parsed.Sections.Count @(_parsed.Sections.Count == 1 ? "section" : "sections") · @ParsedTotal.ToString("N0") @_context.Unit</span>
-                        @foreach (var warning in _ruleWarnings)
+                        <span class="ok">✓ @_text.Parsed.Sections.Count @(_text.Parsed.Sections.Count == 1 ? "section" : "sections") · @_text.ParsedTotal.ToString("N0") @_context.Unit</span>
+                        @foreach (var warning in _text.RuleWarnings)
                         {
                             <span class="muted rule-warning">· @warning</span>
                         }
@@ -131,7 +131,7 @@
         }
 
         <div class="form-footer">
-            <span class="grand-total">Total <strong>@(_textMode && _parsed is { Succeeded: true } ? ParsedTotal.ToString("N0") : Workout.CalculateTotalDistance().ToString("N0"))</strong> @_context.Unit</span>
+            <span class="grand-total">Total <strong>@(_text.Active && _text.Parsed is { Succeeded: true } ? _text.ParsedTotal.ToString("N0") : Workout.CalculateTotalDistance().ToString("N0"))</strong> @_context.Unit</span>
             <span class="footer-actions">
                 @if (CancelHref is not null)
                 {
@@ -165,11 +165,16 @@
     [Parameter] public TimeSpan DraftSaveInterval { get; set; } = TimeSpan.FromSeconds(2);
 
     private SetEditorContext _context = default!;
+    private readonly TextEditState _text = new();
+    private DraftStore _drafts = default!;
     private SectionType _newSectionType = SectionType.WarmUp;
     private string _snapshot = "";
 
+    protected override void OnInitialized() => _drafts = new DraftStore(JS);
+
     protected override void OnParametersSet()
     {
+        // A different Workout object means a different form (e.g. the page loaded another workout): start over.
         if (_context?.Workout != Workout)
         {
             _context = new SetEditorContext(Workout, StateHasChanged);
@@ -178,35 +183,31 @@
             {
                 _snapshot = "";   // nothing about a restored draft is saved yet
                 if (draft.Text is { } text)
-                {
-                    _textAtOpen = SetShorthand.Format(Workout.Sections);
-                    _text = text;
-                    _textMode = true;
-                    Reparse();
-                }
+                    _text.Restore(Workout.Sections, text);
             }
         }
     }
 
     /// <summary>True when the workout (or unapplied text) differs from how it was loaded or last saved.</summary>
-    public bool IsDirty => Snapshot() != _snapshot || (_textMode && _text != _textAtOpen);
+    public bool IsDirty => Snapshot() != _snapshot || _text.HasUnappliedChanges;
 
     /// <summary>Call after a successful save so navigating away doesn't prompt.</summary>
     public void MarkSaved()
     {
         _snapshot = Snapshot();
-        _textAtOpen = _text;
+        _text.MarkSaved();
+        // Fire and forget is safe here: DraftStore swallows storage failures, so nothing can go unobserved.
         _ = ClearDraftAsync();
     }
 
     // ---------- drafts ----------
 
     private readonly CancellationTokenSource _disposed = new();
-    private string? _storedFingerprint;   // what this form last wrote to localStorage; null = nothing
 
     protected override void OnAfterRender(bool firstRender)
     {
         // Edits deep in the builder (notes, for example) don't re-render the form, so poll rather than save on render.
+        // Fire and forget is safe: the loop only ends by cancellation, which it handles.
         if (firstRender)
             _ = SaveDraftsAsync(_disposed.Token);
     }
@@ -229,39 +230,16 @@
         if (DraftKey is null) return;
         if (!IsDirty)
         {
-            if (_storedFingerprint is not null) await ClearDraftAsync();
+            if (_drafts.HasStored) await ClearDraftAsync();
             return;
         }
 
-        var text = _textMode ? _text : null;
-        var fingerprint = Snapshot() + "\n" + text;
-        if (fingerprint == _storedFingerprint) return;
-
+        var text = _text.Active ? _text.Text : null;
         var draft = new WorkoutDraft(DateTime.Now, Workout, text);
-        if (await TryStorageAsync("localStorage.setItem", DraftKey, draft.Serialize()))
-            _storedFingerprint = fingerprint;
+        await _drafts.SaveAsync(DraftKey, draft, fingerprint: Snapshot() + "\n" + text);
     }
 
-    private async Task ClearDraftAsync()
-    {
-        if (DraftKey is null) return;
-        if (await TryStorageAsync("localStorage.removeItem", DraftKey))
-            _storedFingerprint = null;
-    }
-
-    /// <summary>Drafts are best effort: a lost connection or full storage must never break the form.</summary>
-    private async Task<bool> TryStorageAsync(string identifier, params object?[] args)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync(identifier, args);
-            return true;
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
+    private Task ClearDraftAsync() => DraftKey is null ? Task.CompletedTask : _drafts.ClearAsync(DraftKey);
 
     public ValueTask DisposeAsync()
     {
@@ -271,66 +249,13 @@
 
     // ---------- text mode ----------
 
-    private bool _textMode;
-    private string _text = "";
-    private string _textAtOpen = "";
-    private SetShorthand.Result? _parsed;
-    private IReadOnlyList<string> _ruleWarnings = [];
-    private bool _textBlocked;
+    private void ShowText() => _text.Open(Workout.Sections);
 
-    private int ParsedTotal => _parsed?.Sections.Sum(s => s.TotalDistance) ?? 0;
-
-    private int TextRows => Math.Clamp(_text.Count(c => c == '\n') + 3, 10, 30);
-
-    private void ShowText()
-    {
-        if (_textMode) return;
-        _text = _textAtOpen = SetShorthand.Format(Workout.Sections);
-        _textMode = true;
-        Reparse();
-    }
-
-    private void ShowBuilder()
-    {
-        if (!_textMode) return;
-        if (TryApplyText()) _textMode = false;
-    }
-
-    private void DiscardText()
-    {
-        _textMode = false;
-        _textBlocked = false;
-    }
-
-    private void Reparse()
-    {
-        _parsed = SetShorthand.Parse(_text);
-        _textBlocked = _textBlocked && !_parsed.Succeeded;
-
-        // Domain rules (one main set, segment sums…) are shown as hints; saving enforces them.
-        _ruleWarnings = _parsed.Succeeded
-            ? WorkoutRules.Validate(new Workout { Sections = _parsed.Sections })
-            : [];
-    }
-
-    /// <summary>Replaces the workout's sections with the parsed text. False if the text has errors.</summary>
-    private bool TryApplyText()
-    {
-        if (_text == _textAtOpen) return true;   // untouched: keep the original objects
-        Reparse();
-        if (_parsed is not { Succeeded: true } ok)
-        {
-            _textBlocked = true;
-            return false;
-        }
-        Workout.Sections = ok.Sections;
-        _textAtOpen = _text;
-        return true;
-    }
+    private void ShowBuilder() => _text.Close(Workout);
 
     private async Task SubmitAsync()
     {
-        if (_textMode && !TryApplyText()) return;
+        if (_text.Active && !_text.TryApply(Workout)) return;
         await OnSubmit.InvokeAsync();
     }
 

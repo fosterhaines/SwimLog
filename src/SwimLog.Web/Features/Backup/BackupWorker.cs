@@ -58,7 +58,7 @@ public sealed class BackupWorker(
             }
 
             var verified = newest is not null && BackupFiles.IsVerified(o.Directory, newest);
-            if (verified && !BackupFiles.IsDue(newest, TimeSpan.FromDays(o.IntervalDays), DateTime.Now))
+            if (verified && !BackupFiles.IsDue(newest, o.Interval, DateTime.Now))
                 return;
 
             var name = await BackupDatabase.Handle(db, o, DateTime.Now, ct);

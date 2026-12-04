@@ -19,7 +19,7 @@
         }
 
         var newest = BackupFiles.List(o.Directory).FirstOrDefault();
-        var next = BackupFiles.NextDue(newest, TimeSpan.FromDays(o.IntervalDays), DateTime.Now);
+        var next = BackupFiles.NextDue(newest, o.Interval, DateTime.Now);
         _text = newest is null
             ? "No backup yet; the first one runs shortly"
             : $"Last backup {newest.Taken:MMM d, yyyy} ({(BackupFiles.IsVerified(o.Directory, newest) ? "verified" : "not verified yet")}) · next due {next:MMM d}";

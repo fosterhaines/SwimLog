@@ -2,6 +2,7 @@ using System.Text.Json;
 using SwimLog.Web.Data;
 using SwimLog.Web.Domain;
 using SwimLog.Web.Features.Workouts.Shared;
+using SwimLog.Web.Notation;
 
 namespace SwimLog.Tests.Features;
 
@@ -179,7 +180,7 @@ public class SetShorthandTests
 
             Main set
             3x{3x300 @4:30 [150 easy / 100 strong / 50 race]} 1:00 rest "Round 3 'all out'"
-            """, SetShorthand.Format(workout.Sections));
+            """.ReplaceLineEndings("\n"), SetShorthand.Format(workout.Sections));
     }
 
     [Fact]

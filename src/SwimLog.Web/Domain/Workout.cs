@@ -28,7 +28,7 @@ public sealed class Workout
     public DateTime CreatedUtc { get; internal set; }
     public DateTime UpdatedUtc { get; internal set; }
 
-    /// <summary>Text the workout list searches; see Features/Workouts/Shared/WorkoutSearchText.</summary>
+    /// <summary>Text the workout list searches; see Data/WorkoutSearchText.</summary>
     [JsonIgnore]
     public string SearchText { get; internal set; } = "";
 

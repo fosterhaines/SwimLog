@@ -1,6 +1,7 @@
 using SwimLog.Web.Domain;
 using SwimLog.Web.Features.Progress;
 using SwimLog.Web.Features.Workouts.Shared;
+using SwimLog.Web.Notation;
 
 namespace SwimLog.Tests.Stats;
 

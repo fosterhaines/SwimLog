@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SwimLog.Web.Features.Shared;
+namespace SwimLog.Web.Notation;
 
 /// <summary>Parses and formats swim-style times: "1:30", ":30", "1:15:00".</summary>
 public static class TimeText

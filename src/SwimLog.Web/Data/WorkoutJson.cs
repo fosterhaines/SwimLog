@@ -20,4 +20,8 @@ public static class WorkoutJson
 
     public static List<WorkoutSection> Deserialize(string json) =>
         JsonSerializer.Deserialize<List<WorkoutSection>>(json, Options) ?? [];
+
+    /// <summary>A deep copy, so editing the copy can't touch the original.</summary>
+    public static List<WorkoutSection> Clone(List<WorkoutSection> sections) =>
+        Deserialize(Serialize(sections));
 }
