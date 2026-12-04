@@ -20,7 +20,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     private static readonly ValueComparer<List<WorkoutSection>> SectionsComparer = new(
         (a, b) => WorkoutJson.Serialize(a!) == WorkoutJson.Serialize(b!),
         v => WorkoutJson.Serialize(v).GetHashCode(),
-        v => WorkoutJson.Deserialize(WorkoutJson.Serialize(v)));
+        v => WorkoutJson.Clone(v));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

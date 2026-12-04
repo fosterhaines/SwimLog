@@ -23,8 +23,7 @@ public static class CloneWorkout
             Course = source.Course,
             Title = source.Title,
             Location = source.Location,
-            // Round-trip through JSON for a deep copy, so editing the copy can't touch the source.
-            Sections = WorkoutJson.Deserialize(WorkoutJson.Serialize(source.Sections)),
+            Sections = WorkoutJson.Clone(source.Sections),
         };
         return new Draft(copy, source);
     }
