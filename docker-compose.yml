@@ -1,23 +1,42 @@
 name: swimlog
 
-# The app talks to SQL Server running on the host machine (not a container).
-# Needs: SQL Server listening on TCP 1433, mixed-mode auth, and a SQL login (see .env.example).
 services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    platform: linux/amd64          # runs under Rosetta on Apple Silicon
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:?Set SA_PASSWORD in .env}
+      MSSQL_PID: Developer
+    ports:
+      - "${SQL_PORT:-14333}:1433"  # connect from SSMS / Azure Data Studio on localhost,14333
+    volumes:
+      - sqldata:/var/opt/mssql
+      - ${BACKUP_DIR:-./backups}:/var/opt/mssql/backup
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
   web:
     build:
       context: .
       dockerfile: src/SwimLog.Web/Dockerfile
     environment:
-      TZ: America/Denver           # so "today" matches your local clock, not UTC
-      ConnectionStrings__Default: "Server=host.docker.internal,${SQL_PORT:-1433};Database=${SQL_DATABASE:-SwimLog};User Id=${SQL_USER:-swimlog_app};Password=${SQL_PASSWORD:?Set SQL_PASSWORD in .env};TrustServerCertificate=True"
-      # Backups are written by the host's SQL Server, so it needs the host-side path;
-      # the app sees the same folder at /backups to check ages and prune old files.
-      Backup__ServerDirectory: ${BACKUP_SERVER_DIR:?Set BACKUP_SERVER_DIR in .env}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      TZ: America/Denver           # so "today" matches your Mac, not UTC
+      ConnectionStrings__Default: "Server=db;Database=SwimLog;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
     volumes:
-      - ${BACKUP_DIR:-./backups}:/backups
+      - ${BACKUP_DIR:-./backups}:/backups   # same folder SQL Server writes to; the app checks ages and prunes old files
       - ${SEED_DIR:-./seed}:/seed:ro        # swimlog-seed.json here fills an empty database at startup (./seed.sh)
     ports:
-      - "${WEB_PORT:-8085}:8080"   # http://localhost:8085
+      - "${WEB_PORT:-8085}:8080"   # http://localhost:8085 (5000 = AirPlay, 8080 = another local app)
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  sqldata:
