@@ -1,0 +1,24 @@
+name: swimlog
+
+# Windows variant: the app talks to SQL Server running on the host instead of a SQL container.
+# Run with: docker compose -f docker-compose.local-sql.yml up -d --build
+# Needs SQL Server on TCP 1433, mixed-mode auth, and a SQL login (SQL_USER / SQL_PASSWORD in .env).
+services:
+  web:
+    build:
+      context: .
+      dockerfile: src/SwimLog.Web/Dockerfile
+    environment:
+      TZ: America/Denver           # so "today" matches your local clock, not UTC
+      ConnectionStrings__Default: "Server=host.docker.internal,${SQL_PORT:-1433};Database=${SQL_DATABASE:-SwimLog};User Id=${SQL_USER:-swimlog_app};Password=${SQL_PASSWORD:?Set SQL_PASSWORD in .env};TrustServerCertificate=True"
+      # Backups are written by the host's SQL Server, so it needs the host-side path;
+      # the app sees the same folder at /backups to check ages and prune old files.
+      Backup__ServerDirectory: ${BACKUP_SERVER_DIR:?Set BACKUP_SERVER_DIR in .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+      - ${SEED_DIR:-./seed}:/seed:ro        # swimlog-seed.json here fills an empty database at startup (./seed.sh)
+    ports:
+      - "${WEB_PORT:-8085}:8080"   # http://localhost:8085
+    restart: unless-stopped
